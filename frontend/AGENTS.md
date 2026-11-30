@@ -15,11 +15,12 @@
 
 Язык интерфейса: **русский**.
 
-Каталог анкет грузится с **GET /listings** (`src/api/listings.ts`). Справочники для фильтра и формы — `src/data/catalogOptions.ts` (не каталог). Вход и регистрация — `src/api/auth.ts` (`POST /users`, `POST /users/token`). Создание анкеты и кнопки «Откликнуться» / «Позвать в команду» — тосты, в каталог ничего не пишется.
+Каталог — **GET /listings** (`src/api/listings.ts`). Справочники фильтра и формы — `src/data/catalogOptions.ts`. Вход — `src/api/auth.ts`. Создание анкеты — `POST /listings` (нужен JWT). «Откликнуться» / «Позвать в команду» — тосты, переписки нет.
 
 Сейчас (ноябрь 2026):
-- **Илья** уже поправил ORM под схему и вынес анкеты в роутеры: список, одна анкета, создание, полная и частичная правка, удаление. Входа и регистрации в API нет. JSON анкеты по-прежнему без имени, вуза и навыков.
-- **Игорь** делает интерфейс. Каталог на демо-данных, к API не подключён. Редизайн не ждёт бэкенд и сам бэкенд не правит.
+- Каталог, регистрация, вход и публикация анкеты ходят в API и Postgres. Демо-список анкет на фронте не используется.
+- В API есть пользователи и JWT (`backend/auth.py`, `backend/config.py`). Создание/правка/удаление анкеты — только автор (Bearer). Список анкет публичный.
+- JSON каталога уже с именем, вузом, навыками, слотами и GitHub (`listing_catalog.py`).
 
 ## Команда и зоны ответственности
 
@@ -70,9 +71,10 @@ POSTGRES_DB=dream_team_db
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=change_me
 DATA_BASE_URL=postgresql+psycopg://postgres:password@127.0.0.1:5433/dream_team_db
+SECRET_KEY=change_me_to_a_long_random_string
 ```
 
-`backend/database.py` читает только `DATA_BASE_URL`. Пароль в этой строке и `POSTGRES_PASSWORD` в примере разные (`password` и `change_me`). В своём `.env` поставь один и тот же пароль в оба места, иначе контейнер поднимется с одним паролем, а API будет стучаться с другим. Схема URL именно `postgresql+psycopg://`, порт **5433**.
+`backend/database.py` читает `DATA_BASE_URL` (если строки нет — собирает URL из `POSTGRES_PASSWORD` и порта 5433). `backend/config.py` читает **корневой** `.env`: обязателен `SECRET_KEY`. Пароль в `DATA_BASE_URL` и `POSTGRES_PASSWORD` в примере разные (`password` и `change_me`). В своём `.env` поставь один пароль в оба места. URL: `postgresql+psycopg://`, порт **5433**. JWT живёт `access_token_expire_minutes` минут (сейчас 10).
 
 ### Подключение (для Backend и GUI-клиентов)
 
@@ -94,7 +96,7 @@ DATA_BASE_URL=postgresql+psycopg://postgres:password@127.0.0.1:5433/dream_team_d
 | `001_create_universities.sql` | `universities` (`id`, `name`, `city`) |
 | `002_create_extensions.sql` | расширение `pgcrypto` (для `gen_random_uuid()`) |
 | `003_create_skills.sql` | `skills` (`id`, `name`, `category`) |
-| `004_create_users.sql` | `users` (UUID, email, `password_hash`, ФИО, вуз, курс 1–6, telegram, цвет аватара) |
+| `004_create_users.sql` | `users` (UUID, email, `password_hash`, ФИО, вуз, курс 1–6, telegram, цвет аватара; GitHub — в `012`) |
 | `005_create_listings.sql` | enum-типы + таблица `listings` |
 | `006_create_user_skills.sql` | M2M пользователь ↔ навык |
 | `007_create_listing_skills.sql` | M2M анкета ↔ навык |
@@ -102,6 +104,11 @@ DATA_BASE_URL=postgresql+psycopg://postgres:password@127.0.0.1:5433/dream_team_d
 | `009_create_messages.sql` | личные сообщения (отправитель, получатель, опционально анкета) |
 | `010_seed_users.sql` | тестовые вузы (ИТМО, СПбГУ, Бауманка), навыки и 5 пользователей. Хэш пароля в сиде — заглушка, им нельзя войти |
 | `011_seed_frontend_data.sql` | вузы и навыки под демо-каталог, 8 студентов и 2 авторов команд, их анкеты, навыки анкет и слоты ролей. Повторный email не перезаписывает строку из `010` |
+| `012_add_github_to_users.sql` | `users.github_url` — личный GitHub |
+| `013_add_github_to_listings.sql` | `listings.github_url` — репозиторий проекта у анкеты |
+| `014_seed_github_urls.sql` | демо-ссылки GitHub у части студентов и команд |
+| `015_seed_popular_skills.sql` | схлопывает дубли имён, `UNIQUE(name)`, сид ~77 навыков (языки, фронт, бэк, мобайл, БД, ML, DevOps, дизайн, QA). Имена = `STACK_GROUPS` |
+| `016_seed_spbguap.sql` | вуз `СПбГУАП` (Санкт-Петербург). Имя = `UNIVERSITY_OPTIONS` |
 
 Enum-типы в БД:
 
@@ -117,73 +124,77 @@ Enum-типы в БД:
 Код в `backend/`:
 
 - `main.py` — приложение, CORS, health, обработчики ошибок. Эндпоинты анкет сюда не писать: они в роутерах.
-- `routers/listings.py` — CRUD анкет.
-- `routers/users.py` — анкеты одного пользователя. Создания пользователя и входа нет.
+- `routers/listings.py` — CRUD анкет. Создание/правка/удаление требуют JWT (`CurrentUser`).
+- `routers/users.py` — регистрация, токен, `GET /users`, `GET /users/me`, анкеты автора, PATCH/DELETE своего пользователя.
+- `auth.py` — хеш пароля (pwdlib/argon2), JWT.
+- `config.py` — `SECRET_KEY`, алгоритм, срок токена; `.env` из корня репозитория.
 - `database.py` — engine/session, URL из `DATA_BASE_URL`.
+- `listing_catalog.py` — сборка JSON карточки (имя, вуз, навыки, слоты, GitHub).
 - `models.py` — ORM всех таблиц схемы.
-- `schemas.py` — `ListingCreate`, `ListingResponse`, `ListingUpdateFull`, `ListingUpdatePartial`.
-- `requirements.txt` — зависимости (FastAPI, SQLAlchemy, psycopg, pydantic, python-dotenv, uvicorn).
+- `schemas.py` — пользователи, `Token`, `ListingCreate`, `ListingResponse`, `ListingCatalogResponse`, обновления анкеты.
+- `requirements.txt` — FastAPI, SQLAlchemy, psycopg, pydantic, python-dotenv, uvicorn, PyJWT, pwdlib и др.
 
-CORS: `http://localhost:5173` и `http://127.0.0.1:8000`. Префикса `/api` нет. Авторизации нет: любой может создать, изменить и удалить анкету, если знает `author_id`.
+CORS: `http://localhost:5173` и `http://127.0.0.1:8000`. Префикса `/api` нет. `GET /listings` без токена. Писать и менять анкету — только автор с Bearer.
 
 ### Эндпоинты
 
 | Метод | Путь | Назначение |
 | --- | --- | --- |
 | GET | `/`, `/health` | `{ "health": "ok" }` |
-| GET | `/listings` | список анкет |
-| GET | `/listings/{listing_id}` | одна анкета, `listing_id` — UUID |
-| POST | `/listings` | создать, ответ `201`. `id` и `created_at` присылать не нужно |
-| PUT | `/listings/{listing_id}` | заменить поля анкеты целиком. `author_id` не меняется |
-| PATCH | `/listings/{listing_id}` | поменять только присланные поля |
-| DELETE | `/listings/{listing_id}` | удалить, ответ `204` без тела |
-| GET | `/users/{user_id}/listings` | анкеты автора, `user_id` — UUID. Нет пользователя — `404` |
+| GET | `/listings` | список активных анкет (каталог, без токена) |
+| GET | `/listings/{listing_id}` | одна анкета, UUID |
+| POST | `/listings` | создать, `201`, **нужен JWT**. Ответ — `ListingCatalogResponse` |
+| PUT / PATCH / DELETE | `/listings/{listing_id}` | правка/удаление, только автор (JWT) |
+| POST | `/users` | регистрация, `201` |
+| POST | `/users/token` | вход, form `username`=email, `password`; ответ JWT |
+| GET | `/users` | список публичных профилей |
+| GET | `/users/me` | текущий пользователь (JWT) |
+| GET | `/users/{user_id}` | публичный профиль |
+| GET | `/users/{user_id}/listings` | анкеты автора. Нет пользователя — `404` |
+| PATCH / DELETE | `/users/{user_id}` | только свой аккаунт (JWT) |
 
-Тело создания (`ListingCreate`):
+Тело создания анкеты (`ListingCreate`):
 
 ```
-author_id, type, role_focus, bio, format, status, hackathons_count
+type, role_focus, bio, format, github_url, skills[], slots_needed, full_name, university
 ```
 
-Ответ (`ListingResponse`) — то же плюс `id` и `created_at`.
+`author_id`, `status`, `hackathons_count` клиент не присылает: автор из токена, статус `active`, хакатоны `0`. `skills` — имена из таблицы `skills` (хотя бы один). `university` — имя вуза из справочника, пишется в `users.university_id`. `full_name` обновляет автора. `github_url`: у `seeking_members` — колонка анкеты, у `seeking_team` — `users.github_url`. `slots_needed` — только для команды (`listing_roles`).
 
-- `type`: `seeking_team` | `seeking_members`
-- `role_focus`: роль из enum или `null`. В создании поле можно не присылать
-- `bio`: до 500 символов или `null`
-- `format`: `online` | `offline`
-- `status`: `active` | `closed`
-- `hackathons_count`: целое ≥ 0
+Каталог (`ListingCatalogResponse`) дополнительно: `id`, `author_id`, `created_at`, `name`, `university`, `course`, `avatar_color`, `skills`, `slots_needed`, `author_github_url`, `github_url`.
 
-Имени, вуза, telegram, навыков и `slots_needed` в этом JSON нет. Они лежат в других таблицах, отдельные ручки для них не написаны. Сообщения тоже без API.
+- `type`: `seeking_team` (студент) \| `seeking_members` (команда)
+- `role_focus`: enum или `null` (для команды при создании лучше указать)
+- `format`: `online` \| `offline`
+
+Сообщения (`messages`) в API нет.
 
 ## Контракт frontend ↔ backend (важно)
 
-Фронт и бэк **ещё не согласованы**. Не маппь молча одно на другое и не ломай демо-типы «под API» без явной задачи. Путь анкеты на бэкенде уже UUID, тело `POST` без `id` — это не значит, что каталог надо переводить на API в задаче на вёрстку.
+Каталог и формы уже маппятся на API. Не возвращай демо-каталог и не ломай UUID/`person`↔`seeking_team` без задачи. Меняешь JSON или эндпоинт — напиши в PR.
 
-| | Frontend (демо) | Backend / БД |
-| --- | --- | --- |
-| id анкеты | `number` | UUID |
-| тип | `person` / `team` | `seeking_team` / `seeking_members` |
-| формат | `Онлайн` / `Очно` / `Гибрид` | `online` / `offline` (гибрида нет) |
-| роль | свободная строка | enum `role_focus` |
-| стек | строки вроде `React` | справочник `skills` + M2M |
-| вуз | строка (`ВШЭ`, …) | `universities` + `university_id` у пользователя |
-| автор | поля прямо в `Listing` | отдельная таблица `users` |
-| GitHub человека | `githubUrl` у `person` | `users.github_url` → в каталоге `author_github_url` |
-| GitHub проекта | `githubUrl` у `team` | `listings.github_url` |
-
-Стыковка API с каталогом — отдельная задача. Меняешь контракт — напиши об этом в PR.
+| На экране | API / БД |
+| --- | --- |
+| `Listing.id` string (UUID) | UUID |
+| `person` / `team` | `seeking_team` / `seeking_members` |
+| фильтр «Гибрид» | в БД только `online` / `offline`; в форме создания гибрида нет |
+| роль из `ROLE_OPTIONS` | enum `role_focus` |
+| стек кнопками (`STACK_GROUPS` + логотип) | `skills.name` + `listing_skills`; картинки **не** в БД |
+| вуз строкой | `universities.name` → `users.university_id` |
+| имя на карточке | `users.full_name` |
+| GitHub студента | `users.github_url` → каталог `author_github_url` |
+| GitHub команды | `listings.github_url` |
 
 ## Дизайн (frontend)
 
 Живой интерфейс — одностраничный React-каталог в палитре коралл / жёлтый / голубой / синий на светлом фоне. Фиолетовую палитру paper/purple/lime и тёмную cream/teal/slate не возвращать, пока Игорь отдельно не попросит.
 
-Черновой HTML-макет лежит в `frontend/sketches/header.html`. Источник правды для сайта — компоненты в `src/`, не этот файл. Скиллы агентов: `.cursor/skills/` и копия в `.agents/skills/` (`frontend-design`, `anti-slop`). Если они спорят с этим файлом, для Dream-Team побеждает этот файл и просьба Игоря в чате.
+Черновой HTML-макет лежит в `frontend/sketches/header.html`. Источник правды для сайта — компоненты в `src/`, не этот файл. Скиллы агентов: `.cursor/skills/` (`frontend-design`, `anti-slop`). Если они спорят с этим файлом, для Dream-Team побеждает этот файл и просьба Игоря в чате. `anti-slop` держит живые токены из `src/index.css` (коралл / жёлтый / голубой, Sofia Sans). Фиолетовую палитру paper/purple/lime и Inter не возвращать.
 
 Агент по дизайну:
-- Работает только в `frontend/`. Не трогает `backend/`, `database/`, `docker-compose.yml`.
-- Не подключает API и не переписывает демо-типы под бэкенд.
-- Не выдумывает поля, которых нет в демо и в схеме (город, рейтинг, дедлайн, «победитель хакатона»).
+- По задаче на вёрстку работает только в `frontend/`. Не трогает `backend/`, `database/`, `docker-compose.yml`, пока об этом не попросили.
+- Каталог уже с API — не отключай его и не подсовывай старый `demoListings`.
+- Не выдумывай поля, которых нет в схеме (город на карточке, рейтинг, дедлайн, «победитель хакатона»).
 - Язык интерфейса — русский. Стили — в `src/index.css`. `src/App.css` не заполнять.
 - Углы карточек и кнопок небольшие (около 8–10px), не капсулы на весь прямоугольник. Круглыми остаются только значок у «Войти» и точка формата.
 - После правок вёрстки проверь десктоп (>980px), планшет (701–980px) и мобильный (≤700px).
@@ -196,8 +207,8 @@ author_id, type, role_focus, bio, format, status, hackathons_count
 - **Шапка** (`Header.tsx`). Заголовок `dream` с голубой чертой, наклонная черта, `team` на жёлтой плашке с синей тенью. Справа: «Войти», «Зарегистрироваться», «Создать анкету». Под заголовком две кнопки режима. Фон шапки полупрозрачный и растворяется в страницу градиентом, без жёсткой линии. Подписи «Студенты ищут команду…» нет.
 - **Каталог** (`DiscoverPage.tsx` + `Filters.tsx`). Поиск, счётчик, сортировка (новые / опыт / имя), кнопка «Стек технологий», формат (Все / Онлайн / Очно / Гибрид), вуз. Сетки: 3 / 2 / 1 колонка.
 - **Карточка** (`ListingCard.tsx`) короткая, **без аватара и без фото**: имя, формат, вуз и курс, роль или проект, до трёх навыков и «+N», описание до 4 строк, бейдж, кнопка действия, закладка. Клик по карточке открывает полную анкету. На карточке команды (`team`) кнопка «Откликнуться»: её жмёт человек, который ищет команду. На карточке студента (`person`) кнопка «Позвать в команду»: её жмёт тот, кто набирает людей. То же слово на кнопке внутри полной анкеты.
-- **Полная анкета** — `<dialog>` в `ListingCard.tsx`. Сверху одно и то же фото-заглушка `public/profile-placeholder.png` у всех. Дальше имя, вуз и курс, роль, GitHub (у студента — личный из `users`, у команды — репозиторий из `listings`, если есть), весь стек, «О себе», «Достижения» с текстом «пока нет, но скоро точно буду». У команды ниже этой заглушки строка бейджа («Нужен 1 участник» и т.п.). У студента этой строки нет. Поля `experience` на экран не выводить. Окно само прокручивается, полоса скрыта (`scrollbar-width: none`). Пока диалог открыт, у `document.body` стоит `overflow: hidden`; после закрытия скролл страницы возвращается.
-- **Стек** — `<dialog>` в `Filters.tsx`. Группы: Фронтенд, Бэкенд, Базы данных (тегов в демо нет, раздел пустой), Аналитика, Дизайн. Выбор нескольких навыков пишется в `filters.stacks` (массив). Фильтр — «хотя бы один из выбранных».
+- **Полная анкета** — `<dialog>` в `ListingCard.tsx`. Сверху фон `public/profile-header.jpg`, в центре круга слот аватарки с инициалами. Дальше имя, вуз и курс, роль, GitHub (у студента — личный из `users`, у команды — репозиторий из `listings`, если есть), весь стек, «О себе», «Достижения» с текстом «пока нет, но скоро точно буду». У команды ниже — строка бейджа («Нужен 1 участник» и т.п.). У студента этой строки нет. Поля `experience` на экран не выводить. Окно само прокручивается, полоса скрыта (`scrollbar-width: none`). Пока диалог открыт, у `document.body` стоит `overflow: hidden`; после закрытия скролл страницы возвращается.
+- **Стек** — `<dialog>` в `Filters.tsx` и те же группы в `CreateListingModal`. Список: `src/data/catalogOptions.ts` → `STACK_GROUPS`. Имена **байт в байт** совпадают с `skills.name` (миграция `015`). На чипе и на теге карточки — `StackIcon` (`src/components/StackIcon.tsx`): файл из `public/stack-icons/`, соответствие имя→файл в `src/data/stackIcons.ts`. Логотипы **не** хранятся в PostgreSQL. Цветные SVG/PNG языков, фреймворков, БД и части DevOps — из [bablubambal/All_logo_and_pictures](https://github.com/bablubambal/All_logo_and_pictures) (только картинки, без архивов). Чего там нет (Next.js, FastAPI, Figma, PyTorch, Playwright и т.п.) — Simple Icons. Нет бренда (MATLAB, CI/CD, Product, UX/UI, NLP…) — `generic.svg`. Выбор нескольких навыков → `filters.stacks`. Фильтр — «хотя бы один из выбранных».
 - **Вход и регистрация** — `AuthDialog.tsx` ходит в API: `POST /users` (имя, email, пароль ≥ 8, GitHub по желанию) и `POST /users/token` (email как username). Пароль на клиенте не хранится. После успеха JWT и имя лежат в `localStorage`, в шапке — `full_name`, рядом «Выйти». При загрузке страницы имя сверяется с `GET /users/me`. Профиля и переписки по-прежнему нет.
 - **Создать анкету** — `CreateListingModal.tsx` требует входа. `POST /listings` (JWT): тип, роль из enum, bio, формат online/offline, skills по именам, для команды `slots_needed` и `listings.github_url`, для студента GitHub пишется в `users`. Имя и вуз обновляют автора. После успеха каталог перечитывается. Гибрид в этой форме нет.
 - **Тосты** справа снизу. «Откликнуться», «Позвать в команду» и закладки — тосты, закладки пропадают после обновления.
@@ -217,16 +228,13 @@ author_id, type, role_focus, bio, format, status, hackathons_count
 
 ### Что можно обещать данными
 
-Каталог с API: роль из enum, бейдж команд из `slots_needed`, без поля «проект». Фильтр «Гибрид» в UI остаётся, в базе такого формата нет.
+На карточке сейчас с API:
 
-В базе Бахтияра этого набора нет. Когда фронт подключат к API, на карточке реально окажутся:
+- человек: имя, вуз, курс (если задан), личный GitHub;
+- анкета: тип, роль из enum, `bio`, формат `online`/`offline`, навыки из справочника;
+- команда: `slots_needed` (бейдж «Нужен N участник»), репозиторий `listings.github_url` если есть.
 
-- человек: имя, email, вуз из справочника, курс 1–6, telegram, цвет аватара, личный `github_url`;
-- анкета: тип `seeking_team` / `seeking_members`, роль из фиксированного списка (`backend`, `frontend`, `fullstack`, `mobile`, `ml`, `data`, `devops`, `qa`, `design`, `pm`), текст `bio`, формат только `online` / `offline`, статус `active` / `closed`, число хакатонов, `github_url` проекта у запроса команды;
-- у запроса команды — роль и число мест (`slots_needed`);
-- навыки — из справочника `skills`, не произвольная строка.
-
-В редизайне не добавляй поля, которых нет ни в демо, ни в этой схеме (отдельный город на карточке, рейтинг, дедлайн хакатона и т.п.). «Гибрид» в текущем макете есть, в базе — нет: если оставляешь его в UI, это пока только демо.
+Email и telegram в каталоге на экран не выводятся. Фильтр «Гибрид» в каталоге есть, в базе и в форме создания — нет. Не добавляй город, рейтинг, дедлайн хакатона.
 
 ### Где лежит интерфейс
 
@@ -235,8 +243,10 @@ author_id, type, role_focus, bio, format, status, hackathons_count
 - `src/App.tsx` — режим каталога, фильтры, сессия (`loginName` + токен), модалка создания, тосты. Анкеты с API через `fetchListings`. Auth: `src/api/auth.ts`.
 - `src/index.css` — единственные стили. Токены: `--coral #f78888`, `--sun #f3d250`, `--paper #ececec`, `--sky #90ccf4`, `--blue #5da2d5`, `--ink #12344c`, `--card #ffffff`.
 - `index.html` — шрифт **Sofia Sans**. `src/App.css` пустой, его не заполнять.
-- `public/page-background.jpg` — фон страницы. `public/profile-placeholder.png` — одно фото во всех открытых анкетах.
-- На экране: `Header.tsx`, `AuthDialog.tsx`, `Filters.tsx`, `pages/DiscoverPage.tsx`, `ListingCard.tsx`, `CreateListingModal.tsx`, `ToastRegion.tsx`.
+- `public/page-background.jpg` — фон страницы. `public/profile-header.jpg` — шапка открытой анкеты (картинка целиком, без `object-fit: cover`); в круге слот аватарки с инициалами.
+- `public/stack-icons/` — логотипы стека; карта имён в `src/data/stackIcons.ts`.
+- `src/data/catalogOptions.ts` — `STACK_GROUPS`, вузы, роли, форматы (не каталог анкет).
+- На экране: `Header.tsx`, `AuthDialog.tsx`, `Filters.tsx`, `pages/DiscoverPage.tsx`, `ListingCard.tsx`, `CreateListingModal.tsx`, `ToastRegion.tsx`, `StackIcon.tsx`.
 - Есть в папке, но не подключены: `Hero.tsx`, `TrustStrip.tsx`, `Footer.tsx`.
 - `FiltersState.stacks` — `string[]`. `Listing.experience` — только для сортировки, в текст анкеты не выводить.
 - Адаптив: >980px — 3 колонки, 701–980px — 2, ≤700px — 1 колонка и шапка столбиком.
@@ -244,7 +254,7 @@ author_id, type, role_focus, bio, format, status, hackathons_count
 
 ## Git и workflow
 
-- Репозиторий на GitHub. Основная ветка — `main`, не коммить в неё напрямую.
+- Один проект в двух репозиториях: `Brostall/Dream-Team` ветка **`mega-sliv`**, `Enyx8/team-up` ветка **`main`**. В `Dream-Team` в `main` не коммитить напрямую.
 
 ## Деплой
 
@@ -259,10 +269,10 @@ author_id, type, role_focus, bio, format, status, hackathons_count
 - Не коммить секреты, `.env`, ключи и пароли. Используй `.env.example`.
 - Не хранить пароли в открытом виде (только хэш).
 - Не менять палитру и общий стиль без запроса. Текущая палитра — коралл, жёлтый, голубой, синий и фон `page-background.jpg`. Фиолетовый paper/purple/lime и тёмную cream/teal/slate не возвращать, пока Игорь отдельно не попросил.
-- Не править `backend/` и `database/` в задаче на интерфейс. API анкет уже есть, фронт его не вызывает.
+- Не править `backend/` и `database/` в задаче только на вёрстку. Фронт уже вызывает API каталога, входа и создания анкеты — не отключай это.
 - Не добавлять тяжёлые зависимости ради мелочей.
 - Не выдумывать факты о проекте: если информации нет — спроси.
-- Не подменять демо-контракт фронта API-контрактом бэкенда (и наоборот) без явной задачи на стыковку.
+- Не возвращать числовые id анкет и свободную роль в форме создания.
 
 ## Как отвечать пользователю
 

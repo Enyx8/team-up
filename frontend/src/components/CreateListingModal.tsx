@@ -7,6 +7,7 @@ import {
   type RoleFocus,
 } from '../data/catalogOptions'
 import type { Format, ListingKind } from '../types'
+import { StackIcon } from './StackIcon'
 
 export type CreateListingPayload = {
   kind: ListingKind
@@ -185,31 +186,28 @@ export function CreateListingModal({ open, defaultName, onClose, onSubmit }: Cre
             {STACK_GROUPS.map((group) => (
               <section className="stack-group" key={group.title}>
                 <h3>{group.title}</h3>
-                {group.items.length ? (
-                  <div className="chips">
-                    {group.items.map((name) => {
-                      const selected = stacks.includes(name)
-                      return (
-                        <button
-                          key={name}
-                          className="chip"
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => {
-                            setStackError('')
-                            setStacks((current) =>
-                              selected ? current.filter((item) => item !== name) : [...current, name],
-                            )
-                          }}
-                        >
-                          {name}
-                        </button>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <p>{'note' in group ? group.note : ''}</p>
-                )}
+                <div className="chips">
+                  {group.items.map((name) => {
+                    const selected = stacks.includes(name)
+                    return (
+                      <button
+                        key={name}
+                        className="chip"
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setStackError('')
+                          setStacks((current) =>
+                            selected ? current.filter((item) => item !== name) : [...current, name],
+                          )
+                        }}
+                      >
+                        <StackIcon name={name} />
+                        {name}
+                      </button>
+                    )
+                  })}
+                </div>
               </section>
             ))}
           </div>

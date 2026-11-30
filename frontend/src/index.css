@@ -336,6 +336,21 @@ select.plain, .stack-open {
   white-space: nowrap;
   box-shadow: 0 2px 0 rgba(18, 52, 76, 0.12), 0 6px 12px rgba(18, 52, 76, 0.06);
 }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow:
+    inset 0 0 0 1px rgba(18, 52, 76, 0.16),
+    0 2px 0 rgba(18, 52, 76, 0.12);
+}
+
+.stack-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
 .seg button[aria-pressed="true"] {
   background: #f6d453;
   color: #24324a;
@@ -343,7 +358,9 @@ select.plain, .stack-open {
 }
 .chip[aria-pressed="true"] {
   background: var(--sun);
-  box-shadow: inset 0 -2px 0 rgba(18, 52, 76, 0.16), 0 6px 12px rgba(243, 210, 80, 0.45);
+  box-shadow:
+    inset 0 0 0 1px rgba(18, 52, 76, 0.2),
+    inset 0 -2px 0 rgba(18, 52, 76, 0.16);
 }
 
 .listings-grid {
@@ -491,35 +508,62 @@ dialog::-webkit-scrollbar {
 
 .profile-photo {
   position: relative;
-  height: 280px;
-  background: #d7e4f2;
+  background: #e8f2fc;
 }
 
-.profile-photo img {
+.profile-banner {
+  display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 20%;
+  height: auto;
+}
+
+.profile-avatar {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: min(30%, 120px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  pointer-events: none;
 }
 
 .photo-pill {
   position: absolute;
+  z-index: 2;
   top: 14px;
   left: 14px;
 }
 
 .photo-close {
   position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 32px;
-  height: 32px;
+  z-index: 2;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
   border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--sun);
   color: var(--ink);
-  font-size: 20px;
+  font-size: 26px;
   line-height: 1;
+  box-shadow: 0 4px 10px rgba(18, 52, 76, 0.16);
+}
+
+.photo-close:hover {
+  transform: translateY(-1px);
+  background: #f6d453;
 }
 
 .profile-body h2 {
@@ -549,12 +593,47 @@ dialog::-webkit-scrollbar {
   font-weight: 600;
 }
 
-.profile-line svg { flex: 0 0 auto; }
+.profile-line svg,
+.profile-github-mark {
+  flex: 0 0 auto;
+}
+
+.profile-github-row {
+  align-items: flex-start;
+}
+
+.profile-github-mark {
+  margin-top: 2px;
+  object-fit: contain;
+}
 
 .profile-github {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
   color: var(--blue);
+  font: inherit;
   font-weight: 700;
+  text-align: left;
+}
+
+.profile-github:hover .profile-github-label,
+.profile-github:hover .profile-github-url {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.profile-github-url {
   word-break: break-all;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .achievement {
@@ -617,6 +696,9 @@ dialog::-webkit-scrollbar {
 
 .card-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .skill-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: 1px solid rgba(18, 52, 76, 0.22);
   border-radius: 8px;
   padding: 3px 8px;
@@ -840,6 +922,7 @@ dialog::-webkit-scrollbar {
   .toolbar-bottom { flex-wrap: wrap; }
   .listings-grid { grid-template-columns: 1fr; }
   .card-cap-title { font-size: 26px; }
+  .profile-avatar { font-size: 28px; }
   .form-row { grid-template-columns: 1fr; }
   .wordmark { font-size: 42px; }
 }

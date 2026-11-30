@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { githubHref } from '../api/listings'
 import type { Listing } from '../types'
 import { BookmarkIcon } from './Icons'
+import { StackIcon } from './StackIcon'
 
 type ListingCardProps = {
   item: Listing
@@ -12,6 +13,13 @@ type ListingCardProps = {
 
 const PREVIEW_SKILLS = 3
 
+function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (!parts.length) return '?'
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase()
+  return (parts[0]![0]! + parts[1]![0]!).toUpperCase()
+}
+
 export function ListingCard({ item, saved, onSave, onContact }: ListingCardProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const isTeam = item.kind === 'team'
@@ -20,6 +28,7 @@ export function ListingCard({ item, saved, onSave, onContact }: ListingCardProps
   const actionLabel = isTeam ? 'Откликнуться' : 'Позвать в команду'
   const capTitle = isTeam ? item.role : item.name
   const capSub = isTeam ? `Ищут · ${item.role}` : item.role
+  const githubLink = item.githubUrl ? githubHref(item.githubUrl) : null
 
   function openProfile() {
     const dialog = dialogRef.current
@@ -89,6 +98,7 @@ export function ListingCard({ item, saved, onSave, onContact }: ListingCardProps
           <div className="card-tags">
             {preview.map((skill) => (
               <span className="skill-tag" key={skill}>
+                <StackIcon name={skill} />
                 {skill}
               </span>
             ))}
@@ -128,7 +138,10 @@ export function ListingCard({ item, saved, onSave, onContact }: ListingCardProps
       >
         <div className="profile-sheet">
           <div className="profile-photo">
-            <img src="/profile-placeholder.png" alt="" />
+            <img className="profile-banner" src="/profile-header.jpg" alt="" />
+            <span className="profile-avatar" aria-hidden="true">
+              {initialsFromName(item.name)}
+            </span>
             <span className={`format-pill photo-pill${item.format === 'Онлайн' ? ' online' : ''}`}>
               <span className="format-dot" aria-hidden="true" />
               {item.format}
@@ -147,27 +160,27 @@ export function ListingCard({ item, saved, onSave, onContact }: ListingCardProps
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="4" width="12" height="9" rx="1.4" fill="none" stroke="currentColor" strokeWidth="1.4"/><path d="M6 4V3.2A1.2 1.2 0 0 1 7.2 2h1.6A1.2 1.2 0 0 1 10 3.2V4" fill="none" stroke="currentColor" strokeWidth="1.4"/></svg>
               {isTeam ? `Ищут · ${item.role}` : item.role}
             </p>
-            {item.githubUrl ? (
-              <p className="profile-line">
-                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M6.2 9.8 9.8 6.2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                  <path d="M7.1 4.4 8.6 2.9a2.2 2.2 0 0 1 3.1 3.1L10.2 7.5M8.9 11.6 7.4 13.1A2.2 2.2 0 1 1 4.3 10l1.5-1.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                </svg>
-                <a
+            {githubLink ? (
+              <p className="profile-line profile-github-row">
+                <img className="profile-github-mark" src="/stack-icons/github.svg" alt="" width={18} height={18} />
+                <button
                   className="profile-github"
-                  href={githubHref(item.githubUrl)}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={(event) => event.stopPropagation()}
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    window.open(githubLink, '_blank', 'noopener,noreferrer')
+                  }}
                 >
-                  {isTeam ? 'Репозиторий проекта' : 'GitHub'}
-                </a>
+                  <span className="profile-github-label">{isTeam ? 'Репозиторий проекта' : 'GitHub'}</span>
+                  <span className="profile-github-url">{githubLink}</span>
+                </button>
               </p>
             ) : null}
             <h3 className="profile-stack-title">Стек технологий</h3>
             <div className="card-tags">
               {item.skills.map((skill) => (
                 <span className="skill-tag" key={skill}>
+                  <StackIcon name={skill} />
                   {skill}
                 </span>
               ))}

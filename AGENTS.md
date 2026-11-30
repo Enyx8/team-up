@@ -32,7 +32,7 @@
 ## Стек
 
 - Frontend: **React 19 + TypeScript + Vite** (проект развёрнут в папке `frontend/`)
-- Backend: **FastAPI + SQLAlchemy + Pydantic** (`backend/`). Анкеты: список, одна, создание, PUT, PATCH, DELETE. Входа нет. Подробный контракт — в `frontend/AGENTS.md`, раздел «Backend».
+- Backend: **FastAPI + SQLAlchemy + Pydantic** (`backend/`). Анкеты, пользователи, JWT. JSON карточки каталога собирает `listing_catalog.py`. Подробный контракт — в `frontend/AGENTS.md`, раздел «Backend».
 - БД: **PostgreSQL 16** (зафиксирована, локально запускается в Docker через `docker-compose.yml`, миграции в `database/migrations/`)
 - Контейнеризация: **Docker Compose** (поднята локальная БД; см. раздел «База данных и локальное окружение»)
 
@@ -49,10 +49,29 @@
 ### Команды для запуска
 
 ```powershell
-Copy-Item .env.example .env     # затем указать свой пароль POSTGRES_PASSWORD
+Copy-Item .env.example .env     # пароли выровнять, указать SECRET_KEY
 docker compose up -d            # запуск контейнера в фоне
 docker compose ps               # проверка: статус должен быть (healthy)
 ```
+
+Сайт целиком (одна команда из корня; поднимает БД, если Docker доступен, затем API и Vite):
+
+```powershell
+.\dev.cmd
+```
+
+Раздельно, как раньше:
+
+```powershell
+# backend/
+.\.venv\Scripts\python -m uvicorn main:app --host 127.0.0.1 --port 8000
+# frontend/
+npm install
+npm run dev
+```
+
+Каталог: http://localhost:5173/  API: http://127.0.0.1:8000  Swagger: http://127.0.0.1:8000/docs  
+Новые SQL на уже существующем томе Docker сам не применит — см. `frontend/AGENTS.md`, миграции `012`–`016`.
 
 ### Подключение (для Backend и GUI-клиентов)
 
@@ -64,9 +83,12 @@ docker compose ps               # проверка: статус должен б
   - Username: `postgres`
   - Maintenance database: `dream_team_db`
   - Password: пароль из вашего локального `.env`
-- **Бэкенд** берёт не эти переменные, а `DATA_BASE_URL` из `.env` (`postgresql+psycopg://...@127.0.0.1:5433/dream_team_db`). Пароль в строке должен совпадать с `POSTGRES_PASSWORD`. В `.env.example` они специально разные — в своём `.env` выровняй.
+- **Бэкенд** берёт `DATA_BASE_URL` из `.env` (`postgresql+psycopg://...@127.0.0.1:5433/dream_team_db`) и **`SECRET_KEY`** (JWT, обязателен). Пароль в `DATA_BASE_URL` должен совпадать с `POSTGRES_PASSWORD`. В `.env.example` они специально разные — в своём `.env` выровняй.
+- `backend/config.py` читает корневой `.env`, не `backend/.env`. Срок токена: `access_token_expire_minutes` (сейчас **10 минут**).
 
-Сиды: `database/migrations/010_seed_users.sql` и `011_seed_frontend_data.sql`. Хэши паролей там заглушки, войти ими нельзя.
+Сиды: `010_seed_users.sql`, `011_seed_frontend_data.sql`, `014_seed_github_urls.sql`, `015_seed_popular_skills.sql` (справочник языков и стека, имена уникальны). Хэши паролей в сидах — заглушки, войти ими нельзя: нужна регистрация на сайте.
+
+GitHub: колонка `users.github_url` (миграция `012`) — личный профиль; `listings.github_url` (`013`) — репозиторий проекта у анкеты команды.
 
 ## Дизайн (frontend)
 
@@ -74,17 +96,17 @@ docker compose ps               # проверка: статус должен б
 
 - Каталог с API (`GET /listings`). Палитра: коралл `#f78888`, жёлтый `#f3d250`, голубой `#90ccf4`, синий `#5da2d5`, текст `#12344c`. Фон — `frontend/public/page-background.jpg`. Шрифт Sofia Sans.
 - «Найти команду» показывает команды (`teams`), «Ищу людей» — студентов (`people`).
-- Вход и регистрация — `AuthDialog.tsx` пишет пользователя через `POST /users` и входит через `POST /users/token`. Пароль не хранится на клиенте, в шапке — имя из профиля.
-- На карточке команды кнопка «Откликнуться», на карточке студента — «Позвать в команду».
-- В форме «Создать анкету» стек выбирается кнопками из `STACK_GROUPS` (`frontend/src/data/catalogOptions.ts`), не свободным текстом. В каталог анкета не попадает, только тост.
-- Полная анкета открывается диалогом по клику на карточку. Поле `experience` на экран не выводить. В «Достижениях» заглушка «пока нет, но скоро точно буду»; у команды ниже — бейдж про число мест.
+- Вход и регистрация — живые: `POST /users`, `POST /users/token`. Пароль на клиенте не хранится, в шапке — имя.
+- «Создать анкету» требует входа и пишет в БД через `POST /listings`; карточка сразу в каталоге. Стек — кнопки из `STACK_GROUPS` (`frontend/src/data/catalogOptions.ts`), имена = `skills.name`. На чипах логотипы из `frontend/public/stack-icons/` (см. `frontend/AGENTS.md`). Роль — enum.
+- На карточке команды «Откликнуться», на карточке студента «Позвать в команду» — пока тосты, не переписка.
+- Полная анкета — диалог. Шапка: `frontend/public/profile-header.jpg`, в круге слот аватарки с инициалами. У студента ссылка на личный GitHub, у команды — на репозиторий проекта (если есть). `experience` на экран не выводить. В «Достижениях» заглушка «пока нет, но скоро точно буду».
 - `Hero.tsx`, `TrustStrip.tsx` и `Footer.tsx` на страницу не выводятся.
 - Углы кнопок и карточек небольшие, не капсулы.
 
 
 ## Git и workflow
 
-- Репозиторий на GitHub. Основная ветка — `main`, не коммить в неё напрямую.
+- Два одинаковых по сути репозитория: `Brostall/Dream-Team` (рабочая ветка **`mega-sliv`**) и `Enyx8/team-up` (ветка **`main`**). В `Dream-Team` в `main` не коммитить напрямую.
 
 ## Деплой
 
