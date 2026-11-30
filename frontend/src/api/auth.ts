@@ -7,6 +7,12 @@ export type AuthUser = {
   id: string
   email: string
   full_name: string
+  university_id: number | null
+  course: number | null
+  telegram: string | null
+  avatar_color: string | null
+  github_url: string | null
+  created_at: string
 }
 
 export class AuthApiError extends Error {

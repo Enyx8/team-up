@@ -1,21 +1,37 @@
 import type { DiscoverView } from '../types'
 
+type AppScreen = 'catalog' | 'cabinet'
+
 type HeaderProps = {
   view: DiscoverView
+  screen: AppScreen
   login: string | null
   onViewChange: (view: DiscoverView) => void
   onLogin: () => void
   onRegister: () => void
   onLogout: () => void
   onCreate: () => void
+  onCatalog: () => void
+  onCabinet: () => void
 }
 
-export function Header({ view, login, onViewChange, onLogin, onRegister, onLogout, onCreate }: HeaderProps) {
+export function Header({
+  view,
+  screen,
+  login,
+  onViewChange,
+  onLogin,
+  onRegister,
+  onLogout,
+  onCreate,
+  onCatalog,
+  onCabinet,
+}: HeaderProps) {
   return (
     <header className="mast">
       <div className="mast-body">
         <div className="mast-title">
-          <a className="wordmark" href="#discover" aria-label="Dream-Team — к каталогу">
+          <a className="wordmark" href="#discover" aria-label="Dream-Team — к каталогу" onClick={onCatalog}>
             <span className="wordmark-dream">dream</span>
             <span className="wordmark-rule" aria-hidden="true" />
             <span className="wordmark-team">team</span>
@@ -23,7 +39,14 @@ export function Header({ view, login, onViewChange, onLogin, onRegister, onLogou
           <div className="mast-actions">
             {login ? (
               <>
-                <span className="account-name">{login}</span>
+                <button
+                  className="account-cabinet"
+                  type="button"
+                  aria-pressed={screen === 'cabinet'}
+                  onClick={onCabinet}
+                >
+                  Мой кабинет
+                </button>
                 <button className="account-register" type="button" onClick={onLogout}>
                   Выйти
                 </button>
@@ -56,7 +79,7 @@ export function Header({ view, login, onViewChange, onLogin, onRegister, onLogou
           <button
             className="view-teams"
             type="button"
-            aria-pressed={view === 'teams'}
+            aria-pressed={screen === 'catalog' && view === 'teams'}
             onClick={() => onViewChange('teams')}
           >
             Найти команду
@@ -64,7 +87,7 @@ export function Header({ view, login, onViewChange, onLogin, onRegister, onLogou
           <button
             className="view-people"
             type="button"
-            aria-pressed={view === 'people'}
+            aria-pressed={screen === 'catalog' && view === 'people'}
             onClick={() => onViewChange('people')}
           >
             Ищу людей

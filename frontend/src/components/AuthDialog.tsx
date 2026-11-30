@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { AuthApiError, fetchCurrentUser, loginUser, registerUser, saveSession } from '../api/auth'
+import {
+  AuthApiError,
+  fetchCurrentUser,
+  loginUser,
+  registerUser,
+  saveSession,
+  type AuthUser,
+} from '../api/auth'
 
 type AuthMode = 'login' | 'register'
 
@@ -7,7 +14,7 @@ type AuthDialogProps = {
   mode: AuthMode | null
   onClose: () => void
   onSwitch: (mode: AuthMode) => void
-  onSuccess: (name: string, kind: AuthMode) => void
+  onSuccess: (user: AuthUser, kind: AuthMode) => void
 }
 
 export function AuthDialog({ mode, onClose, onSwitch, onSuccess }: AuthDialogProps) {
@@ -56,17 +63,18 @@ export function AuthDialog({ mode, onClose, onSwitch, onSuccess }: AuthDialogPro
     setPending(true)
     try {
       if (isRegister) {
-        const user = await registerUser({ fullName, email, password, githubUrl })
+        await registerUser({ fullName, email, password, githubUrl })
         const token = await loginUser(email, password)
-        saveSession(token, user.full_name)
+        const me = await fetchCurrentUser(token)
+        saveSession(token, me.full_name)
         form.reset()
-        onSuccess(user.full_name, 'register')
+        onSuccess(me, 'register')
       } else {
         const token = await loginUser(email, password)
         const me = await fetchCurrentUser(token)
         saveSession(token, me.full_name)
         form.reset()
-        onSuccess(me.full_name, 'login')
+        onSuccess(me, 'login')
       }
     } catch (caught) {
       const message =

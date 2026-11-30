@@ -9,18 +9,19 @@ type ListingCardProps = {
   saved: boolean
   onSave: (id: string) => void
   onContact: (item: Listing) => void
+  showContact?: boolean
 }
 
 const PREVIEW_SKILLS = 3
 
-function initialsFromName(name: string): string {
+export function initialsFromName(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
   if (!parts.length) return '?'
   if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase()
   return (parts[0]![0]! + parts[1]![0]!).toUpperCase()
 }
 
-export function ListingCard({ item, saved, onSave, onContact }: ListingCardProps) {
+export function ListingCard({ item, saved, onSave, onContact, showContact = true }: ListingCardProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const isTeam = item.kind === 'team'
   const preview = item.skills.slice(0, PREVIEW_SKILLS)
@@ -107,21 +108,23 @@ export function ListingCard({ item, saved, onSave, onContact }: ListingCardProps
 
           <p className="card-description card-description-long">{item.description}</p>
 
-          <div className="card-actions">
-            <button
-              className="card-link"
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                onContact(item)
-              }}
-            >
-              {actionLabel}
-              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            </button>
-          </div>
+          {showContact ? (
+            <div className="card-actions">
+              <button
+                className="card-link"
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onContact(item)
+                }}
+              >
+                {actionLabel}
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              </button>
+            </div>
+          ) : null}
         </div>
 
         {item.badge ? <p className="card-chin">{item.badge}</p> : null}
@@ -191,12 +194,14 @@ export function ListingCard({ item, saved, onSave, onContact }: ListingCardProps
             <p className="achievement">пока нет, но скоро точно буду</p>
             {isTeam ? <p className="need-line">{item.badge}</p> : null}
             <div className="profile-actions">
-              <button className="card-link profile-meet" type="button" onClick={() => onContact(item)}>
-                {actionLabel}
-                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                </svg>
-              </button>
+              {showContact ? (
+                <button className="card-link profile-meet" type="button" onClick={() => onContact(item)}>
+                  {actionLabel}
+                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  </svg>
+                </button>
+              ) : null}
               <button
                 className={`save-button profile-save${saved ? ' saved' : ''}`}
                 type="button"

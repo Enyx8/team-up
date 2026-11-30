@@ -107,6 +107,15 @@ export async function fetchListings(signal?: AbortSignal): Promise<Listing[]> {
   return data.map(mapApiListingToListing)
 }
 
+export async function fetchUserListings(userId: string, signal?: AbortSignal): Promise<Listing[]> {
+  const response = await fetch(`${API_BASE}/users/${userId}/listings`, { signal })
+  if (!response.ok) {
+    throw new Error(`Сервер вернул ошибку ${response.status}`)
+  }
+  const data = (await response.json()) as ApiListing[]
+  return data.map(mapApiListingToListing)
+}
+
 export type CreateListingInput = {
   kind: ListingKind
   fullName: string

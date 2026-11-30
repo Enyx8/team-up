@@ -209,9 +209,10 @@ type, role_focus, bio, format, github_url, skills[], slots_needed, full_name, un
 - **Карточка** (`ListingCard.tsx`) короткая, **без аватара и без фото**: имя, формат, вуз и курс, роль или проект, до трёх навыков и «+N», описание до 4 строк, бейдж, кнопка действия, закладка. Клик по карточке открывает полную анкету. На карточке команды (`team`) кнопка «Откликнуться»: её жмёт человек, который ищет команду. На карточке студента (`person`) кнопка «Позвать в команду»: её жмёт тот, кто набирает людей. То же слово на кнопке внутри полной анкеты.
 - **Полная анкета** — `<dialog>` в `ListingCard.tsx`. Сверху фон `public/profile-header.jpg`, в центре круга слот аватарки с инициалами. Дальше имя, вуз и курс, роль, GitHub (у студента — личный из `users`, у команды — репозиторий из `listings`, если есть), весь стек, «О себе», «Достижения» с текстом «пока нет, но скоро точно буду». У команды ниже — строка бейджа («Нужен 1 участник» и т.п.). У студента этой строки нет. Поля `experience` на экран не выводить. Окно само прокручивается, полоса скрыта (`scrollbar-width: none`). Пока диалог открыт, у `document.body` стоит `overflow: hidden`; после закрытия скролл страницы возвращается.
 - **Стек** — `<dialog>` в `Filters.tsx` и те же группы в `CreateListingModal`. Список: `src/data/catalogOptions.ts` → `STACK_GROUPS`. Имена **байт в байт** совпадают с `skills.name` (миграция `015`). На чипе и на теге карточки — `StackIcon` (`src/components/StackIcon.tsx`): файл из `public/stack-icons/`, соответствие имя→файл в `src/data/stackIcons.ts`. Логотипы **не** хранятся в PostgreSQL. Цветные SVG/PNG языков, фреймворков, БД и части DevOps — из [bablubambal/All_logo_and_pictures](https://github.com/bablubambal/All_logo_and_pictures) (только картинки, без архивов). Чего там нет (Next.js, FastAPI, Figma, PyTorch, Playwright и т.п.) — Simple Icons. Нет бренда (MATLAB, CI/CD, Product, UX/UI, NLP…) — `generic.svg`. Выбор нескольких навыков → `filters.stacks`. Фильтр — «хотя бы один из выбранных».
-- **Вход и регистрация** — `AuthDialog.tsx` ходит в API: `POST /users` (имя, email, пароль ≥ 8, GitHub по желанию) и `POST /users/token` (email как username). Пароль на клиенте не хранится. После успеха JWT и имя лежат в `localStorage`, в шапке — `full_name`, рядом «Выйти». При загрузке страницы имя сверяется с `GET /users/me`. Профиля и переписки по-прежнему нет.
+- **Вход и регистрация** — `AuthDialog.tsx` ходит в API: `POST /users` (имя, email, пароль ≥ 8, GitHub по желанию) и `POST /users/token` (email как username). Пароль на клиенте не хранится. После успеха JWT и имя лежат в `localStorage`. В шапке у вошедшего: «Мой кабинет», «Выйти». При загрузке страницы профиль сверяется с `GET /users/me`.
+- **Кабинет** — отдельный экран (`pages/CabinetPage.tsx`), не диалог. Кнопка «Мой кабинет». Заголовок и вкладки по центру. Профиль: баннер `profile-header.jpg`, круглый аватар с инициалами, имя, чипы вуз/курс/email, счётчики анкет/откликов/приглашений/закладок. Вкладки: профиль, мои анкеты (`GET /users/{id}/listings`), сохранённые, отклики и приглашения. Заявок в API нет: исходящие отклики/приглашения только на этом компьютере; входящие — честный пустой текст. Переписки нет. Логотип ведёт в каталог; «Найти команду» / «Ищу людей» тоже возвращают в каталог.
 - **Создать анкету** — `CreateListingModal.tsx` требует входа. `POST /listings` (JWT): тип, роль из enum, bio, формат online/offline, skills по именам, для команды `slots_needed` и `listings.github_url`, для студента GitHub пишется в `users`. Имя и вуз обновляют автора. После успеха каталог перечитывается. Гибрид в этой форме нет.
-- **Тосты** справа снизу. «Откликнуться», «Позвать в команду» и закладки — тосты, закладки пропадают после обновления.
+- **Тосты** справа снизу. «Откликнуться», «Позвать в команду» и закладки — тосты. Закладки и исходящие отклики/приглашения помнит `localStorage` (`src/localStore.ts`).
 
 Режимы шапки (не перепутать):
 
@@ -224,7 +225,7 @@ type, role_focus, bio, format, github_url, skills[], slots_needed, full_name, un
 
 Фон страницы — `public/page-background.jpg`, `background-size: cover`, `background-attachment: fixed`. Карточки и кнопки поверх него белые.
 
-Чего в вёрстке ещё нет как настоящего продукта: отдельная страница профиля, переписка. Не рисуй их готовыми, пока Игорь не попросит.
+Чего в вёрстке ещё нет как настоящего продукта: переписка и заявки на сервере. Не рисуй чат готовым, пока Игорь не попросит.
 
 ### Что можно обещать данными
 
@@ -240,13 +241,13 @@ Email и telegram в каталоге на экран не выводятся. �
 
 Клиент в папке `frontend/`:
 
-- `src/App.tsx` — режим каталога, фильтры, сессия (`loginName` + токен), модалка создания, тосты. Анкеты с API через `fetchListings`. Auth: `src/api/auth.ts`.
+- `src/App.tsx` — каталог или кабинет, фильтры, сессия (`loginName` + `me` + токен), модалка создания, тосты. Анкеты с API через `fetchListings`. Auth: `src/api/auth.ts`.
 - `src/index.css` — единственные стили. Токены: `--coral #f78888`, `--sun #f3d250`, `--paper #ececec`, `--sky #90ccf4`, `--blue #5da2d5`, `--ink #12344c`, `--card #ffffff`.
 - `index.html` — шрифт **Sofia Sans**. `src/App.css` пустой, его не заполнять.
 - `public/page-background.jpg` — фон страницы. `public/profile-header.jpg` — шапка открытой анкеты (картинка целиком, без `object-fit: cover`); в круге слот аватарки с инициалами.
 - `public/stack-icons/` — логотипы стека; карта имён в `src/data/stackIcons.ts`.
 - `src/data/catalogOptions.ts` — `STACK_GROUPS`, вузы, роли, форматы (не каталог анкет).
-- На экране: `Header.tsx`, `AuthDialog.tsx`, `Filters.tsx`, `pages/DiscoverPage.tsx`, `ListingCard.tsx`, `CreateListingModal.tsx`, `ToastRegion.tsx`, `StackIcon.tsx`.
+- На экране: `Header.tsx`, `AuthDialog.tsx`, `Filters.tsx`, `pages/DiscoverPage.tsx`, `pages/CabinetPage.tsx`, `ListingCard.tsx`, `CreateListingModal.tsx`, `ToastRegion.tsx`, `StackIcon.tsx`.
 - Есть в папке, но не подключены: `Hero.tsx`, `TrustStrip.tsx`, `Footer.tsx`.
 - `FiltersState.stacks` — `string[]`. `Listing.experience` — только для сортировки, в текст анкеты не выводить.
 - Адаптив: >980px — 3 колонки, 701–980px — 2, ≤700px — 1 колонка и шапка столбиком.
