@@ -2,9 +2,8 @@
 
 Нужны: Git, Docker Desktop, Python 3.12+ (с пакетами проекта), Node.js 20+.
 1. Репозиторий
- team-up, ветка main:
-git clone https://github.com/Enyx8/team-up.git
-cd team-up
+2. dream-team, ветка main:
+cd dream-team
 git checkout main
 Сейчас это один и тот же код.
 2. Секреты
