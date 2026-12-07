@@ -28,7 +28,7 @@ export function Header({
   onCabinet,
 }: HeaderProps) {
   return (
-    <header className="mast">
+    <header className={screen === 'cabinet' ? 'mast is-cabinet' : 'mast'}>
       <div className="mast-body">
         <div className="mast-title">
           <a className="wordmark" href="#discover" aria-label="Dream-Team — к каталогу" onClick={onCatalog}>
@@ -75,24 +75,26 @@ export function Header({
             </button>
           </div>
         </div>
-        <nav className="mast-nav" aria-label="Кого искать">
-          <button
-            className="view-teams"
-            type="button"
-            aria-pressed={screen === 'catalog' && view === 'teams'}
-            onClick={() => onViewChange('teams')}
-          >
-            Найти команду
-          </button>
-          <button
-            className="view-people"
-            type="button"
-            aria-pressed={screen === 'catalog' && view === 'people'}
-            onClick={() => onViewChange('people')}
-          >
-            Ищу людей
-          </button>
-        </nav>
+        {screen === 'catalog' ? (
+          <nav className="mast-nav" aria-label="Кого искать">
+            <button
+              className="view-teams"
+              type="button"
+              aria-pressed={view === 'teams'}
+              onClick={() => onViewChange('teams')}
+            >
+              Найти команду
+            </button>
+            <button
+              className="view-people"
+              type="button"
+              aria-pressed={view === 'people'}
+              onClick={() => onViewChange('people')}
+            >
+              Ищу людей
+            </button>
+          </nav>
+        ) : null}
       </div>
     </header>
   )

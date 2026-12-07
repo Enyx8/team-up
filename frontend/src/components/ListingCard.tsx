@@ -10,6 +10,8 @@ type ListingCardProps = {
   onSave: (id: string) => void
   onContact: (item: Listing) => void
   showContact?: boolean
+  surface?: 'card' | 'dialog'
+  onDialogClose?: () => void
 }
 
 const PREVIEW_SKILLS = 3
@@ -21,7 +23,15 @@ export function initialsFromName(name: string): string {
   return (parts[0]![0]! + parts[1]![0]!).toUpperCase()
 }
 
-export function ListingCard({ item, saved, onSave, onContact, showContact = true }: ListingCardProps) {
+export function ListingCard({
+  item,
+  saved,
+  onSave,
+  onContact,
+  showContact = true,
+  surface = 'card',
+  onDialogClose,
+}: ListingCardProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const isTeam = item.kind === 'team'
   const preview = item.skills.slice(0, PREVIEW_SKILLS)
@@ -43,16 +53,26 @@ export function ListingCard({ item, saved, onSave, onContact, showContact = true
     if (!dialog) return
     const unlock = () => {
       document.body.style.overflow = ''
+      onDialogClose?.()
     }
     dialog.addEventListener('close', unlock)
     return () => {
       dialog.removeEventListener('close', unlock)
       document.body.style.overflow = ''
     }
-  }, [])
+  }, [onDialogClose])
+
+  useEffect(() => {
+    if (surface !== 'dialog') return
+    const dialog = dialogRef.current
+    if (!dialog || dialog.open) return
+    dialog.showModal()
+    document.body.style.overflow = 'hidden'
+  }, [surface, item.id])
 
   return (
     <>
+      {surface === 'card' ? (
       <article
         className={`listing-card ${isTeam ? 'team' : 'person'}`}
         aria-labelledby={`card-title-${item.id}`}
@@ -129,6 +149,7 @@ export function ListingCard({ item, saved, onSave, onContact, showContact = true
 
         {item.badge ? <p className="card-chin">{item.badge}</p> : null}
       </article>
+      ) : null}
 
       <dialog
         className="stack-dialog profile-dialog"

@@ -22,6 +22,59 @@ export function UsersIcon({ className }: IconProps) {
   )
 }
 
+export function HomeIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={className}>
+      <path d="M4 11 12 4l8 7v9H4Z" />
+      <path d="M9 20v-6h6v6" />
+    </svg>
+  )
+}
+
+export function ListingsIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={className}>
+      <rect x="4" y="5" width="16" height="14" rx="2" />
+      <path d="M8 9h8M8 13h5" />
+    </svg>
+  )
+}
+
+export function TeamsIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={className}>
+      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  )
+}
+
+export function ApplyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="#fff">
+      <path d="M3.2 11.2 21 3.2 13.4 21.2l-2.6-7.4-7.6-2.6Z" />
+    </svg>
+  )
+}
+
+export function InviteIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round">
+      <rect x="3" y="6" width="18" height="12" rx="1.6" />
+      <path d="M4 7.2 12 13l8-5.8" />
+    </svg>
+  )
+}
+
+export function SavedNavIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={className}>
+      <path d="M7 4h10v16l-5-3-5 3V4Z" />
+    </svg>
+  )
+}
+
 export function LayersIcon({ className }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" className={className}>

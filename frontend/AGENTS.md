@@ -189,7 +189,7 @@ type, role_focus, bio, format, github_url, skills[], slots_needed, full_name, un
 
 Живой интерфейс — одностраничный React-каталог в палитре коралл / жёлтый / голубой / синий на светлом фоне. Фиолетовую палитру paper/purple/lime и тёмную cream/teal/slate не возвращать, пока Игорь отдельно не попросит.
 
-Черновой HTML-макет лежит в `frontend/sketches/header.html`. Источник правды для сайта — компоненты в `src/`, не этот файл. Скиллы агентов: `.cursor/skills/` (`frontend-design`, `anti-slop`). Если они спорят с этим файлом, для Dream-Team побеждает этот файл и просьба Игоря в чате. `anti-slop` держит живые токены из `src/index.css` (коралл / жёлтый / голубой, Sofia Sans). Фиолетовую палитру paper/purple/lime и Inter не возвращать.
+Черновые HTML-макеты: `frontend/sketches/header.html`, кабинет — `frontend/sketches/cabinet.html` (дашборд с боковым меню; не подключать в `App.tsx`). Источник правды для сайта — компоненты в `src/`, не эти файлы. Скиллы агентов: `.cursor/skills/` (`frontend-design`, `anti-slop`). Если они спорят с этим файлом, для Dream-Team побеждает этот файл и просьба Игоря в чате. `anti-slop` держит живые токены из `src/index.css` (коралл / жёлтый / голубой, Sofia Sans). Фиолетовую палитру paper/purple/lime и Inter не возвращать.
 
 Агент по дизайну:
 - По задаче на вёрстку работает только в `frontend/`. Не трогает `backend/`, `database/`, `docker-compose.yml`, пока об этом не попросили.

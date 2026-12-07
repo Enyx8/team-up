@@ -65,7 +65,7 @@ type AppScreen = 'catalog' | 'cabinet'
 function App() {
   const [view, setView] = useState<DiscoverView>('teams')
   const [screen, setScreen] = useState<AppScreen>('catalog')
-  const [cabinetTab, setCabinetTab] = useState<CabinetTab>('profile')
+  const [cabinetTab, setCabinetTab] = useState<CabinetTab>('home')
   const [filters, setFilters] = useState<FiltersState>(emptyFilters)
   const [savedIds, setSavedIds] = useState<Set<string>>(() => loadSavedIds())
   const [modalOpen, setModalOpen] = useState(false)
@@ -173,7 +173,7 @@ function App() {
     })
     showToast(
       alreadySaved ? 'Убрано из сохранённых' : 'Анкета сохранена',
-      alreadySaved ? 'Эта анкета больше не в избранном.' : 'Она в кабинете, в профиле.',
+      alreadySaved ? 'Эта анкета больше не в избранном.' : 'Она в кабинете, в разделе «Сохранённое».',
     )
   }
 

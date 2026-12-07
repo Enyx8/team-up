@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Черновик кабинета — Dream-Team</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --coral: #f78888;
+      --sun: #f3d250;
+      --paper: #ececec;
+      --sky: #90ccf4;
+      --blue: #5da2d5;
+      --ink: #12344c;
+      --card: #ffffff;
+      --lift: 0 8px 18px rgba(18, 52, 76, 0.12);
+      --press: 0 2px 0 rgba(18, 52, 76, 0.16);
+      --slot: 18px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body {
+      margin: 0;
+      background-color: #e8f2fc;
+      background-image: url("/page-background.jpg");
+      background-repeat: no-repeat;
+      background-position: center;
+      background-size: cover;
+      background-attachment: fixed;
+      color: var(--ink);
+      font-family: "Sofia Sans", "Segoe UI", sans-serif;
+      font-size: 15px;
+      line-height: 1.4;
+    }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    a { color: inherit; text-decoration: none; }
+    img { display: block; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+    .mast {
+      position: relative;
+      background: transparent;
+    }
+    .mast::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 -48px;
+      background: linear-gradient(to bottom, rgba(255,255,255,0.62), rgba(255,255,255,0) 100%);
+      pointer-events: none;
+    }
+    .mast-body {
+      position: relative;
+      z-index: 1;
+      width: min(1180px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 14px 0 8px;
+    }
+    .mast-title {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .wordmark {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 0.12em;
+      font-size: clamp(36px, 5vw, 56px);
+      font-weight: 900;
+      letter-spacing: -0.055em;
+      line-height: 0.82;
+    }
+    .wordmark-dream { position: relative; padding-bottom: 0.06em; }
+    .wordmark-dream::after {
+      content: "";
+      position: absolute;
+      left: 0.02em;
+      right: 0.08em;
+      bottom: 0.02em;
+      height: 0.12em;
+      border-radius: 99px;
+      background: var(--sky);
+    }
+    .wordmark-rule {
+      width: 0.16em;
+      height: 0.72em;
+      margin: 0 0.04em 0.08em;
+      border-radius: 99px;
+      background: var(--ink);
+      transform: rotate(12deg);
+    }
+    .wordmark-team {
+      padding: 0.04em 0.12em 0.08em;
+      background: var(--sun);
+      border-radius: 0.14em;
+      box-shadow: 0.07em 0.07em 0 var(--blue);
+      transform: rotate(-2deg);
+    }
+    .mast-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+    .cta, .ghost, .side-nav button {
+      border: 0;
+      border-radius: 8px;
+      font-weight: 800;
+    }
+    .cta, .ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 42px;
+      padding: 0 16px;
+    }
+    .cta {
+      background: var(--sun);
+      box-shadow: 0 8px 18px rgba(210, 170, 40, 0.28);
+    }
+    .ghost {
+      background: rgba(255, 255, 255, 0.82);
+      box-shadow: 0 8px 16px rgba(80, 130, 190, 0.18);
+    }
+    .ghost[aria-pressed="true"] { background: var(--sun); }
+
+    .shell {
+      width: min(1180px, calc(100% - 32px));
+      margin: 16px auto 32px;
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: var(--slot);
+      align-items: start;
+    }
+
+    .side {
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--card);
+      box-shadow: var(--lift);
+    }
+    .side-nav { display: grid; gap: 8px; }
+    .side-nav button {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 12px;
+      background: transparent;
+      text-align: left;
+    }
+    .side-nav button[aria-current="page"] {
+      background: var(--sky);
+      box-shadow: inset 0 -3px 0 rgba(18, 52, 76, 0.16);
+    }
+    .side-nav svg { width: 18px; height: 18px; flex: 0 0 auto; }
+    .nav-pic {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+    }
+    .nav-pic.apply { background: var(--coral); }
+    .nav-pic.invite { background: var(--sky); }
+    .nav-pic svg { width: 16px; height: 16px; }
+
+    .board { display: grid; gap: var(--slot); }
+    .card {
+      padding: 18px;
+      border-radius: 10px;
+      background: var(--card);
+      box-shadow: var(--lift);
+    }
+    .card h2, .card h3 { margin: 0; letter-spacing: -0.03em; }
+    .card h2 { font-size: 20px; }
+    .card h3 { font-size: 16px; }
+    .card > h2 + .meta { margin-top: 6px; }
+
+    .hero {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 16px;
+      align-items: center;
+    }
+    .avatar {
+      display: grid;
+      place-items: center;
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: var(--coral);
+      font-size: 24px;
+      font-weight: 800;
+    }
+    .who p { margin: 4px 0 0; font-weight: 600; }
+    .who h2 { font-size: 26px; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(72px, 1fr));
+      gap: 8px;
+    }
+    .stats p {
+      margin: 0;
+      padding: 10px 8px;
+      border-radius: 8px;
+      background: var(--paper);
+      text-align: center;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .stats p:nth-child(1) { background: var(--coral); }
+    .stats p:nth-child(2) { background: var(--sun); }
+    .stats p:nth-child(3) { background: var(--sky); }
+    .stats strong { display: block; font-size: 22px; letter-spacing: -0.04em; }
+
+    .split {
+      display: grid;
+      grid-template-columns: 1.4fr 0.8fr;
+      gap: var(--slot);
+      align-items: start;
+    }
+
+    .listing-mini {
+      display: grid;
+      gap: 6px;
+      margin-top: 12px;
+      padding: 14px 14px 14px 16px;
+      border-radius: 8px;
+      background: #f7fafc;
+    }
+    .listing-mini.team { box-shadow: inset 8px 0 0 var(--coral); }
+    .listing-mini.person { box-shadow: inset 8px 0 0 var(--sky); }
+    .listing-mini h3 { margin: 0 0 4px; }
+    .meta { margin: 0; font-size: 13px; font-weight: 600; }
+    .lane { display: grid; gap: 12px; margin-top: 14px; }
+    .ticket {
+      overflow: hidden;
+      border-radius: 10px;
+      background: #fff;
+      box-shadow: var(--lift);
+      text-align: left;
+    }
+    .ticket-cap {
+      padding: 12px 14px;
+      font-weight: 800;
+    }
+    .ticket-cap h3 { margin: 0; font-size: 18px; }
+    .ticket.apply .ticket-cap { background: var(--coral); }
+    .ticket.invite .ticket-cap { background: var(--sky); }
+    .ticket-cap p { margin: 4px 0 0; font-size: 13px; font-weight: 700; }
+    .ticket-body {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+    }
+    .ticket-body p { margin: 0; font-weight: 600; }
+    .ticket-body .who-line { font-size: 14px; }
+    .chip-status {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      background: var(--sun);
+    }
+    .ticket.invite .chip-status { background: var(--paper); }
+    .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .row-actions .ghost, .row-actions .cta { height: 36px; padding: 0 12px; font-size: 13px; }
+    .seg {
+      display: flex;
+      gap: 6px;
+      margin-top: 12px;
+    }
+    .seg button {
+      height: 36px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--paper);
+      padding: 0 12px;
+      font-weight: 800;
+    }
+    .seg button[aria-pressed="true"] { background: var(--sun); }
+    .hint {
+      margin: 8px 0 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: #2f5f86;
+    }
+    .stack {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .stack span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border: 1px solid rgba(18, 52, 76, 0.22);
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .stack img { width: 16px; height: 16px; object-fit: contain; }
+
+    .stack-board {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .stack-board img {
+      width: 40px;
+      height: 40px;
+      padding: 6px;
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: var(--press);
+      object-fit: contain;
+    }
+
+    .feed { display: grid; gap: 12px; margin-top: 12px; }
+    .feed p {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #f3f6fb;
+      font-weight: 600;
+      text-align: left;
+    }
+    .feed time { display: block; font-size: 12px; font-weight: 700; color: #2f5f86; }
+
+    .empty {
+      margin: 12px 0 0;
+      max-width: 42ch;
+      font-weight: 600;
+    }
+    .panel { display: none; }
+    .panel.is-on { display: grid; }
+    .saved-block {
+      display: grid;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .saved-block .listing-mini { margin-top: 0; }
+
+    @media (max-width: 980px) {
+      .shell { grid-template-columns: 1fr; }
+      .hero, .split { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: 1fr 1fr; }
+      .side-nav { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 700px) {
+      .mast-title { flex-direction: column; align-items: flex-start; }
+      .side-nav { grid-template-columns: 1fr; }
+      .wordmark { font-size: 42px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="mast">
+    <div class="mast-body">
+      <div class="mast-title">
+        <a class="wordmark" href="../index.html" aria-label="К каталогу">
+          <span class="wordmark-dream">dream</span>
+          <span class="wordmark-rule" aria-hidden="true"></span>
+          <span class="wordmark-team">team</span>
+        </a>
+        <div class="mast-actions">
+          <button class="ghost" type="button" aria-pressed="true">Мой кабинет</button>
+          <button class="ghost" type="button">Выйти</button>
+          <button class="cta" type="button">Создать анкету</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="side">
+      <nav class="side-nav" aria-label="Разделы кабинета">
+        <button type="button" data-panel="home" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11 12 4l8 7v9H4Z"/><path d="M9 20v-6h6v6"/></svg>
+          Обзор
+        </button>
+        <button type="button" data-panel="listings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 13h5"/></svg>
+          Мои анкеты
+        </button>
+        <button type="button" data-panel="teams">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Мои команды
+        </button>
+        <button type="button" data-panel="applies">
+          <span class="nav-pic apply" aria-hidden="true" title="Отклик — ты написал команде">
+            <svg viewBox="0 0 24 24" fill="#fff"><path d="M3.2 11.2 21 3.2 13.4 21.2l-2.6-7.4-7.6-2.6Z"/></svg>
+          </span>
+          Отклики
+        </button>
+        <button type="button" data-panel="invites">
+          <span class="nav-pic invite" aria-hidden="true" title="Приглашение — тебе написали">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round">
+              <rect x="3" y="6" width="18" height="12" rx="1.6"/>
+              <path d="M4 7.2 12 13l8-5.8"/>
+            </svg>
+          </span>
+          Приглашения
+        </button>
+        <button type="button" data-panel="saved">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 4h10v16l-5-3-5 3V4Z"/></svg>
+          Сохранённое
+        </button>
+      </nav>
+    </aside>
+
+    <main>
+      <section class="board panel is-on" id="home">
+        <article class="card hero">
+          <span class="avatar" aria-hidden="true">МК</span>
+          <div class="who">
+            <h2>Маша Ким</h2>
+            <p>ВШЭ · 2 курс · Frontend</p>
+          </div>
+          <div class="stats">
+            <p><strong>1</strong> анкета</p>
+            <p><strong>1</strong> отклик</p>
+            <p><strong>0</strong> приглашений</p>
+            <p><strong>2</strong> закладки</p>
+          </div>
+        </article>
+
+        <div class="split">
+          <article class="card">
+            <h2>Мои анкеты</h2>
+            <div class="listing-mini person">
+              <h3>Маша Ким</h3>
+              <p class="meta">Frontend-разработчик · Онлайн</p>
+              <div class="stack">
+                <span><img src="/stack-icons/flutter.svg" alt="" />Flutter</span>
+                <span><img src="/stack-icons/react.svg" alt="" />React</span>
+                <span><img src="/stack-icons/typescript.svg" alt="" />TypeScript</span>
+              </div>
+            </div>
+          </article>
+          <article class="card">
+            <h2>Последние действия</h2>
+            <div class="feed">
+              <p>Отклик на команду «ML-инженер»<time>сегодня</time></p>
+              <p>Входящих приглашений нет</p>
+            </div>
+          </article>
+        </div>
+
+        <article class="card">
+          <h2>Стек из анкеты</h2>
+          <div class="stack-board">
+            <img src="/stack-icons/python.svg" alt="Python" />
+            <img src="/stack-icons/typescript.svg" alt="TypeScript" />
+            <img src="/stack-icons/react.svg" alt="React" />
+            <img src="/stack-icons/flutter.svg" alt="Flutter" />
+            <img src="/stack-icons/github.svg" alt="GitHub" />
+            <img src="/stack-icons/figma.svg" alt="Figma" />
+          </div>
+        </article>
+      </section>
+
+      <section class="board panel" id="listings">
+        <article class="card">
+          <h2>Мои анкеты</h2>
+          <div class="listing-mini person">
+            <h3>Маша Ким</h3>
+            <p class="meta">Frontend-разработчик · ВШЭ · 2 курс · Онлайн</p>
+            <div class="stack">
+              <span><img src="/stack-icons/flutter.svg" alt="" />Flutter</span>
+              <span><img src="/stack-icons/react.svg" alt="" />React</span>
+              <span><img src="/stack-icons/typescript.svg" alt="" />TypeScript</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="board panel" id="teams">
+        <article class="card">
+          <h2>Мои команды</h2>
+          <div class="listing-mini team">
+            <h3>Campus Mind</h3>
+            <p class="meta">Ищут ML-инженера · ИТМО · ты в составе</p>
+            <div class="stack">
+              <span><img src="/stack-icons/python.svg" alt="" />Python</span>
+              <span><img src="/stack-icons/react.svg" alt="" />React</span>
+            </div>
+          </div>
+          <div class="listing-mini team">
+            <h3>Хакатон СПбГУ</h3>
+            <p class="meta">Ищут UI/UX-дизайнера · СПбГУ · ты в составе</p>
+            <div class="stack">
+              <span><img src="/stack-icons/figma.svg" alt="" />Figma</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="board panel" id="applies">
+        <article class="card">
+          <h2>Отклики</h2>
+          <p class="meta">Команды, которым ты нажал «Откликнуться».</p>
+          <div class="lane">
+            <article class="ticket apply">
+              <div class="ticket-cap">
+                <h3>ML-инженер</h3>
+                <p>Ищут в команду · Онлайн</p>
+              </div>
+              <div class="ticket-body">
+                <div>
+                  <p class="who-line">Алексей Смирнов · ИТМО</p>
+                  <span class="chip-status">Отправлено</span>
+                </div>
+                <div class="row-actions">
+                  <button class="ghost" type="button">Открыть</button>
+                </div>
+              </div>
+            </article>
+            <article class="ticket apply">
+              <div class="ticket-cap">
+                <h3>UI/UX-дизайнер</h3>
+                <p>Ищут в команду · Очно</p>
+              </div>
+              <div class="ticket-body">
+                <div>
+                  <p class="who-line">Дмитрий Козлов · СПбГУ</p>
+                  <span class="chip-status">Отправлено</span>
+                </div>
+                <div class="row-actions">
+                  <button class="ghost" type="button">Открыть</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </article>
+      </section>
+
+      <section class="board panel" id="invites">
+        <article class="card">
+          <h2>Приглашения</h2>
+          <p class="meta">Тебя позвали в команду. Можно принять или отказаться.</p>
+          <div class="lane">
+            <article class="ticket invite">
+              <div class="ticket-cap">
+                <h3>Хакатон СПбГУ</h3>
+                <p>Команда · Очно</p>
+              </div>
+              <div class="ticket-body">
+                <div>
+                  <p class="who-line">Дмитрий Козлов зовёт тебя как Frontend-разработчика</p>
+                  <span class="chip-status">Ждёт ответа</span>
+                </div>
+                <div class="row-actions">
+                  <button class="cta" type="button">Принять</button>
+                  <button class="ghost" type="button">Отклонить</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </article>
+      </section>
+
+      <section class="board panel" id="saved">
+        <article class="card">
+          <h2>Сохранённое</h2>
+          <div class="seg" role="group" aria-label="Что показать">
+            <button type="button" data-saved="teams" aria-pressed="true">Команды</button>
+            <button type="button" data-saved="people">Анкеты</button>
+          </div>
+          <div class="saved-block" data-saved-list="teams">
+            <div class="listing-mini team">
+              <h3>ML-инженер</h3>
+              <p class="meta">Алексей Смирнов · ИТМО · закладка команды</p>
+            </div>
+            <div class="listing-mini team">
+              <h3>UI/UX-дизайнер</h3>
+              <p class="meta">Дмитрий Козлов · СПбГУ · закладка команды</p>
+            </div>
+          </div>
+          <div class="saved-block" data-saved-list="people" hidden>
+            <div class="listing-mini person">
+              <h3>Иван Петров</h3>
+              <p class="meta">ML-инженер · Бауманка · закладка анкеты</p>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const buttons = document.querySelectorAll(".side-nav button");
+    const panels = document.querySelectorAll(".panel");
+    buttons.forEach((button) => {
+      button.addEventListener("click", () => {
+        buttons.forEach((item) => item.removeAttribute("aria-current"));
+        button.setAttribute("aria-current", "page");
+        panels.forEach((panel) => panel.classList.toggle("is-on", panel.id === button.dataset.panel));
+      });
+    });
+
+    const savedButtons = document.querySelectorAll("[data-saved]");
+    const savedLists = document.querySelectorAll("[data-saved-list]");
+    savedButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        savedButtons.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+        savedLists.forEach((list) => {
+          list.hidden = list.dataset.savedList !== button.dataset.saved;
+        });
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,10 +1,20 @@
-import { githubHref } from '../api/listings'
+import { useState } from 'react'
+import { stackIconSrc } from '../data/stackIcons'
 import type { AuthUser } from '../api/auth'
 import type { CabinetActivity } from '../localStore'
 import type { Listing } from '../types'
+import {
+  ApplyIcon,
+  HomeIcon,
+  InviteIcon,
+  ListingsIcon,
+  SavedNavIcon,
+  TeamsIcon,
+} from '../components/Icons'
 import { initialsFromName, ListingCard } from '../components/ListingCard'
+import { StackIcon } from '../components/StackIcon'
 
-export type CabinetTab = 'profile' | 'listings' | 'applies' | 'invites'
+export type CabinetTab = 'home' | 'listings' | 'teams' | 'applies' | 'invites' | 'saved'
 
 type CabinetPageProps = {
   me: AuthUser
@@ -23,16 +33,28 @@ type CabinetPageProps = {
   onCreate: () => void
 }
 
-const TABS: { id: CabinetTab; label: string }[] = [
-  { id: 'profile', label: 'Профиль' },
+const NAV: { id: CabinetTab; label: string }[] = [
+  { id: 'home', label: 'Обзор' },
   { id: 'listings', label: 'Мои анкеты' },
+  { id: 'teams', label: 'Мои команды' },
   { id: 'applies', label: 'Отклики' },
   { id: 'invites', label: 'Приглашения' },
+  { id: 'saved', label: 'Сохранённое' },
 ]
+
+function ruWord(n: number, one: string, few: string, many: string) {
+  const n10 = n % 10
+  const n100 = n % 100
+  if (n10 === 1 && n100 !== 11) return one
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return few
+  return many
+}
 
 function formatWhen(iso: string) {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ''
+  const now = new Date()
+  if (date.toDateString() === now.toDateString()) return 'сегодня'
   return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
 }
 
@@ -42,6 +64,33 @@ function findListing(id: string, pools: Listing[][]) {
     if (found) return found
   }
   return null
+}
+
+function universityLabel(me: AuthUser, listings: Listing[]) {
+  const fromListing = listings.find((item) => item.university && item.university !== '—')?.university
+  return fromListing ?? 'Вуз не указан'
+}
+
+function courseLabel(me: AuthUser) {
+  return me.course != null ? `${me.course} курс` : 'Курс не указан'
+}
+
+function roleLabel(listings: Listing[]) {
+  const person = listings.find((item) => item.kind === 'person' && item.role)
+  return person?.role ?? listings.find((item) => item.role)?.role ?? 'Роль не указана'
+}
+
+function uniqueSkills(listings: Listing[]) {
+  const seen = new Set<string>()
+  const skills: string[] = []
+  for (const listing of listings) {
+    for (const skill of listing.skills) {
+      if (seen.has(skill)) continue
+      seen.add(skill)
+      skills.push(skill)
+    }
+  }
+  return skills
 }
 
 export function CabinetPage({
@@ -60,231 +109,426 @@ export function CabinetPage({
   onCatalog,
   onCreate,
 }: CabinetPageProps) {
-  const university =
-    myListings.find((item) => item.university && item.university !== '—')?.university ?? 'Не указан'
-  const course = me.course != null ? `${me.course} курс` : 'Курс не указан'
-  const githubLink = me.github_url ? githubHref(me.github_url) : null
+  const [savedKind, setSavedKind] = useState<'teams' | 'people'>('teams')
+  const [peek, setPeek] = useState<Listing | null>(null)
+  const personListings = myListings.filter((item) => item.kind === 'person')
+  const teamListings = myListings.filter((item) => item.kind === 'team')
   const applies = activity.filter((item) => item.action === 'apply')
   const invites = activity.filter((item) => item.action === 'invite')
+  const university = universityLabel(me, myListings)
+  const course = courseLabel(me)
+  const role = roleLabel(myListings)
+  const skills = uniqueSkills(myListings)
+  const savedTeams = savedListings.filter((item) => item.kind === 'team')
+  const savedPeople = savedListings.filter((item) => item.kind === 'person')
+  const faceStyle = me.avatar_color ? { background: me.avatar_color } : undefined
 
   return (
-    <section className="discover cabinet" aria-labelledby="cabinet-title">
-      <div className="cabinet-head">
-        <h1 id="cabinet-title">Кабинет</h1>
-        <div className="cabinet-tabs" role="tablist" aria-label="Разделы кабинета">
-          {TABS.map((item) => (
+    <div className="cabinet-shell">
+      <aside className="cabinet-side">
+        <nav className="cabinet-nav" aria-label="Разделы кабинета">
+          {NAV.map((item) => (
             <button
               key={item.id}
               type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              className={tab === item.id ? 'active' : undefined}
+              aria-current={tab === item.id ? 'page' : undefined}
               onClick={() => onTabChange(item.id)}
             >
+              <NavGlyph id={item.id} />
               {item.label}
             </button>
           ))}
-        </div>
-      </div>
+        </nav>
+      </aside>
 
-      {tab === 'profile' ? (
-        <>
-          <div className="cabinet-id">
-            <div className="cabinet-id-photo">
-              <img className="cabinet-id-banner" src="/profile-header.jpg" alt="" />
-              <span className="cabinet-avatar" aria-hidden="true">
+      <div className="cabinet-main">
+        {tab === 'home' ? (
+          <section className="cabinet-board" aria-labelledby="cabinet-home-title">
+            <h1 id="cabinet-home-title" className="visually-hidden">
+              Обзор кабинета
+            </h1>
+            <article className="cabinet-panel cabinet-hero">
+              <span className="cabinet-face" style={faceStyle} aria-hidden="true">
                 {initialsFromName(me.full_name)}
               </span>
-            </div>
-            <div className="cabinet-id-body">
-              <h2 className="cabinet-name">{me.full_name}</h2>
-              <ul className="cabinet-facts">
-                <li>{university}</li>
-                <li>{course}</li>
-                <li>{me.email}</li>
-                {me.telegram ? <li>{me.telegram}</li> : null}
-              </ul>
-              {githubLink ? (
-                <button
-                  className="profile-github cabinet-github"
-                  type="button"
-                  onClick={() => window.open(githubLink, '_blank', 'noopener,noreferrer')}
-                >
-                  <img className="profile-github-mark" src="/stack-icons/github.svg" alt="" width={18} height={18} />
-                  <span className="profile-github-label">GitHub</span>
-                  <span className="profile-github-url">{githubLink}</span>
-                </button>
-              ) : (
-                <p className="cabinet-muted">GitHub можно указать в анкете</p>
-              )}
-              <div className="cabinet-stats">
-                <p><strong>{myListings.length}</strong> анкет</p>
-                <p><strong>{applies.length}</strong> откликов</p>
-                <p><strong>{invites.length}</strong> приглашений</p>
-                <p><strong>{savedListings.length}</strong> закладок</p>
+              <div className="cabinet-who">
+                <h2>{me.full_name}</h2>
+                <p>
+                  {university} · {course} · {role}
+                </p>
               </div>
+              <div className="cabinet-stats">
+                <p>
+                  <strong>{myListings.length}</strong>
+                  {ruWord(myListings.length, 'анкета', 'анкеты', 'анкет')}
+                </p>
+                <p>
+                  <strong>{applies.length}</strong>
+                  {ruWord(applies.length, 'отклик', 'отклика', 'откликов')}
+                </p>
+                <p>
+                  <strong>{invites.length}</strong>
+                  {ruWord(invites.length, 'приглашение', 'приглашения', 'приглашений')}
+                </p>
+                <p>
+                  <strong>{savedListings.length}</strong>
+                  {ruWord(savedListings.length, 'закладка', 'закладки', 'закладок')}
+                </p>
+              </div>
+            </article>
+
+            <div className="cabinet-split">
+              <article className="cabinet-panel">
+                <h2>Мои анкеты</h2>
+                {personListings.length ? (
+                  personListings.map((item) => (
+                    <ListingMini key={item.id} item={item} onOpen={setPeek} />
+                  ))
+                ) : (
+                  <EmptyLine
+                    text="Своей анкеты пока нет. Опубликуй себя — карточка сразу попадёт в каталог."
+                    action="Создать анкету"
+                    onAction={onCreate}
+                  />
+                )}
+              </article>
+              <article className="cabinet-panel">
+                <h2>Последние действия</h2>
+                <div className="cabinet-feed">
+                  {applies.slice(0, 3).map((entry) => (
+                    <p key={`${entry.action}-${entry.listingId}`}>
+                      Отклик на команду «{entry.listingName}»
+                      <time>{formatWhen(entry.at)}</time>
+                    </p>
+                  ))}
+                  {invites.slice(0, 2).map((entry) => (
+                    <p key={`${entry.action}-${entry.listingId}`}>
+                      Ты позвал «{entry.listingName}»
+                      <time>{formatWhen(entry.at)}</time>
+                    </p>
+                  ))}
+                  {!applies.length && !invites.length ? <p>Пока нет откликов и приглашений</p> : null}
+                  <p>Входящих приглашений нет</p>
+                </div>
+              </article>
             </div>
-          </div>
-          <h3 className="cabinet-section-title">Сохранённые анкеты</h3>
-          {savedListings.length ? (
-            <div className="listings-grid cabinet-grid">
-              {savedListings.map((item) => (
-                <ListingCard
-                  key={item.id}
-                  item={item}
-                  saved={savedIds.has(item.id)}
-                  onSave={onSave}
-                  onContact={onContact}
+
+            <article className="cabinet-panel">
+              <h2>Стек из анкеты</h2>
+              {skills.length ? (
+                <div className="cabinet-stack-board">
+                  {skills.map((skill) => (
+                    <img key={skill} src={stackIconSrc(skill)} alt={skill} />
+                  ))}
+                </div>
+              ) : (
+                <p className="cabinet-empty">Стек появится, когда опубликуешь анкету.</p>
+              )}
+            </article>
+          </section>
+        ) : null}
+
+        {tab === 'listings' ? (
+          <section className="cabinet-board" aria-labelledby="cabinet-listings-title">
+            <article className="cabinet-panel">
+              <h2 id="cabinet-listings-title">Мои анкеты</h2>
+              {loadError ? (
+                <EmptyLine text={loadError} />
+              ) : loading ? (
+                <p className="cabinet-empty">Загружаем твои анкеты…</p>
+              ) : personListings.length ? (
+                personListings.map((item) => <ListingMini key={item.id} item={item} onOpen={setPeek} />)
+              ) : (
+                <EmptyLine
+                  text="У тебя ещё нет анкеты. Опубликуй себя — карточка сразу попадёт в каталог."
+                  action="Создать анкету"
+                  onAction={onCreate}
                 />
-              ))}
-            </div>
-          ) : (
-            <div className="empty-state">
-              <h3>Пока пусто</h3>
-              <p>Закладка на карточке в каталоге появится здесь.</p>
-              <button className="cta" type="button" onClick={onCatalog}>
-                К каталогу
-              </button>
-            </div>
-          )}
-        </>
-      ) : null}
+              )}
+            </article>
+          </section>
+        ) : null}
 
-      {tab === 'listings' ? (
-        loadError ? (
-          <div className="empty-state">
-            <h3>Анкеты не загрузились</h3>
-            <p>{loadError}</p>
-          </div>
-        ) : loading ? (
-          <div className="empty-state">
-            <h3>Загружаем твои анкеты…</h3>
-          </div>
-        ) : myListings.length ? (
-          <div className="listings-grid cabinet-grid">
-            {myListings.map((item) => (
-              <ListingCard
-                key={item.id}
-                item={item}
-                saved={savedIds.has(item.id)}
-                showContact={false}
-                onSave={onSave}
-                onContact={onContact}
+        {tab === 'teams' ? (
+          <section className="cabinet-board" aria-labelledby="cabinet-teams-title">
+            <article className="cabinet-panel">
+              <h2 id="cabinet-teams-title">Мои команды</h2>
+              {loadError ? (
+                <EmptyLine text={loadError} />
+              ) : loading ? (
+                <p className="cabinet-empty">Загружаем команды…</p>
+              ) : teamListings.length ? (
+                teamListings.map((item) => <ListingMini key={item.id} item={item} onOpen={setPeek} />)
+              ) : (
+                <EmptyLine
+                  text="Нет запроса команды. Опубликуй «ищу людей» — анкета появится здесь и в каталоге."
+                  action="Создать анкету"
+                  onAction={onCreate}
+                />
+              )}
+            </article>
+          </section>
+        ) : null}
+
+        {tab === 'applies' ? (
+          <section className="cabinet-board" aria-labelledby="cabinet-applies-title">
+            <article className="cabinet-panel">
+              <h2 id="cabinet-applies-title">Отклики</h2>
+              <p className="cabinet-meta">Команды, которым ты нажал «Откликнуться».</p>
+              {applies.length ? (
+                <div className="cabinet-lane">
+                  {applies.map((entry) => {
+                    const listing = findListing(entry.listingId, [catalog, myListings])
+                    return (
+                      <Ticket
+                        key={`${entry.action}-${entry.listingId}`}
+                        kind="apply"
+                        title={listing?.role ?? entry.listingName}
+                        cap={`${listing ? 'Ищут в команду' : 'Команда'} · ${listing?.format ?? ''}`}
+                        who={
+                          listing
+                            ? `${listing.name} · ${listing.university}`
+                            : `${entry.listingName} · анкеты уже нет в каталоге`
+                        }
+                        status="Отправлено"
+                        onOpen={listing ? () => setPeek(listing) : undefined}
+                      />
+                    )
+                  })}
+                </div>
+              ) : (
+                <EmptyLine
+                  text="Нажми «Откликнуться» на карточке команды в каталоге. Список живёт на этом компьютере: на сервер заявки ещё не уходят."
+                  action="К каталогу"
+                  onAction={onCatalog}
+                />
+              )}
+            </article>
+          </section>
+        ) : null}
+
+        {tab === 'invites' ? (
+          <section className="cabinet-board" aria-labelledby="cabinet-invites-title">
+            <article className="cabinet-panel">
+              <h2 id="cabinet-invites-title">Приглашения</h2>
+              <p className="cabinet-meta">Тебя позвали в команду. Можно принять или отказаться.</p>
+              <EmptyLine
+                text="Входящих приглашений нет. Они появятся здесь, когда заявки начнут ходить через API."
+                action="К каталогу"
+                onAction={onCatalog}
               />
-            ))}
-          </div>
-        ) : (
-          <div className="empty-state">
-            <h3>У тебя ещё нет анкеты</h3>
-            <p>Опубликуй себя или запрос команды — карточка сразу попадёт в каталог.</p>
-            <button className="cta" type="button" onClick={onCreate}>
-              Создать анкету
-            </button>
-          </div>
-        )
-      ) : null}
+              {invites.length ? (
+                <>
+                  <p className="cabinet-meta">Кого ты позвал — пока только пометка на этом компьютере.</p>
+                  <div className="cabinet-lane">
+                    {invites.map((entry) => {
+                      const listing = findListing(entry.listingId, [catalog, myListings])
+                      return (
+                        <Ticket
+                          key={`${entry.action}-${entry.listingId}`}
+                          kind="invite"
+                          title={listing?.name ?? entry.listingName}
+                          cap={listing ? `Студент · ${listing.format}` : 'Студент'}
+                          who={
+                            listing
+                              ? `Ты позвал как ${listing.role}`
+                              : `${entry.listingName} · анкеты уже нет в каталоге`
+                          }
+                          status="Отправлено"
+                          onOpen={listing ? () => setPeek(listing) : undefined}
+                        />
+                      )
+                    })}
+                  </div>
+                </>
+              ) : null}
+            </article>
+          </section>
+        ) : null}
 
-      {tab === 'applies' ? (
-        <ActivityPanel
-          title="Куда ты откликнулся"
-          emptyTitle="Откликов пока нет"
-          emptyText="Нажми «Откликнуться» на карточке команды в каталоге. Список живёт на этом компьютере: на сервер заявки ещё не уходят."
-          note="Кто откликнулся на твои команды, появится здесь, когда появится API заявок."
-          items={applies}
-          catalog={catalog}
-          myListings={myListings}
-          savedIds={savedIds}
+        {tab === 'saved' ? (
+          <section className="cabinet-board" aria-labelledby="cabinet-saved-title">
+            <article className="cabinet-panel">
+              <h2 id="cabinet-saved-title">Сохранённое</h2>
+              <div className="seg" role="group" aria-label="Что показать">
+                <button
+                  type="button"
+                  aria-pressed={savedKind === 'teams'}
+                  onClick={() => setSavedKind('teams')}
+                >
+                  Команды
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={savedKind === 'people'}
+                  onClick={() => setSavedKind('people')}
+                >
+                  Анкеты
+                </button>
+              </div>
+              {savedKind === 'teams' ? (
+                savedTeams.length ? (
+                  <div className="cabinet-saved-list">
+                    {savedTeams.map((item) => (
+                      <ListingMini key={item.id} item={item} onOpen={setPeek} saved />
+                    ))}
+                  </div>
+                ) : (
+                  <EmptyLine
+                    text="Закладка на карточке команды в каталоге появится здесь."
+                    action="К каталогу"
+                    onAction={onCatalog}
+                  />
+                )
+              ) : savedPeople.length ? (
+                <div className="cabinet-saved-list">
+                  {savedPeople.map((item) => (
+                    <ListingMini key={item.id} item={item} onOpen={setPeek} saved />
+                  ))}
+                </div>
+              ) : (
+                <EmptyLine
+                  text="Закладка на карточке студента в каталоге появится здесь."
+                  action="К каталогу"
+                  onAction={onCatalog}
+                />
+              )}
+            </article>
+          </section>
+        ) : null}
+      </div>
+
+      {peek ? (
+        <ListingCard
+          item={peek}
+          saved={savedIds.has(peek.id)}
+          showContact={!myListings.some((item) => item.id === peek.id)}
+          surface="dialog"
           onSave={onSave}
           onContact={onContact}
-          onCatalog={onCatalog}
+          onDialogClose={() => setPeek(null)}
         />
       ) : null}
-
-      {tab === 'invites' ? (
-        <ActivityPanel
-          title="Кого ты позвал"
-          emptyTitle="Приглашений пока нет"
-          emptyText="Нажми «Позвать в команду» на карточке студента. Пока это только пометка на этом компьютере."
-          note="Кто позвал тебя в команду, появится здесь, когда появится API заявок."
-          items={invites}
-          catalog={catalog}
-          myListings={myListings}
-          savedIds={savedIds}
-          onSave={onSave}
-          onContact={onContact}
-          onCatalog={onCatalog}
-        />
-      ) : null}
-    </section>
+    </div>
   )
 }
 
-type ActivityPanelProps = {
-  title: string
-  emptyTitle: string
-  emptyText: string
-  note: string
-  items: CabinetActivity[]
-  catalog: Listing[]
-  myListings: Listing[]
-  savedIds: Set<string>
-  onSave: (id: string) => void
-  onContact: (item: Listing) => void
-  onCatalog: () => void
+function NavGlyph({ id }: { id: CabinetTab }) {
+  if (id === 'home') return <HomeIcon />
+  if (id === 'listings') return <ListingsIcon />
+  if (id === 'teams') return <TeamsIcon />
+  if (id === 'applies') {
+    return (
+      <span className="cabinet-nav-pic apply" aria-hidden="true">
+        <ApplyIcon />
+      </span>
+    )
+  }
+  if (id === 'invites') {
+    return (
+      <span className="cabinet-nav-pic invite" aria-hidden="true">
+        <InviteIcon />
+      </span>
+    )
+  }
+  return <SavedNavIcon />
 }
 
-function ActivityPanel({
-  title,
-  emptyTitle,
-  emptyText,
-  note,
-  items,
-  catalog,
-  myListings,
-  savedIds,
-  onSave,
-  onContact,
-  onCatalog,
-}: ActivityPanelProps) {
+function ListingMini({
+  item,
+  onOpen,
+  saved,
+}: {
+  item: Listing
+  onOpen: (item: Listing) => void
+  saved?: boolean
+}) {
+  const isTeam = item.kind === 'team'
+  const title = isTeam ? item.role || item.name : item.name
+  const meta = saved
+    ? isTeam
+      ? `${item.name} · ${item.university} · закладка команды`
+      : `${item.role} · ${item.university} · закладка анкеты`
+    : isTeam
+      ? `Ищут ${item.role} · ${item.university} · ты автор`
+      : `${item.role} · ${item.format}`
   return (
-    <>
-      <h2 className="cabinet-section-title">{title}</h2>
-      {items.length ? (
-        <ul className="activity-list">
-          {items.map((entry) => {
-            const listing = findListing(entry.listingId, [catalog, myListings])
-            return (
-              <li key={`${entry.action}-${entry.listingId}`}>
-                {listing ? (
-                  <ListingCard
-                    item={listing}
-                    saved={savedIds.has(listing.id)}
-                    onSave={onSave}
-                    onContact={onContact}
-                  />
-                ) : (
-                  <div className="activity-fallback">
-                    <p className="card-lead">{entry.listingName}</p>
-                    <p className="cabinet-muted">
-                      {formatWhen(entry.at)}
-                      {entry.listingKind === 'team' ? ' · команда' : ' · студент'} · анкеты уже нет в каталоге
-                    </p>
-                  </div>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      ) : (
-        <div className="empty-state">
-          <h3>{emptyTitle}</h3>
-          <p>{emptyText}</p>
-          <button className="cta" type="button" onClick={onCatalog}>
-            К каталогу
-          </button>
+    <button
+      className={`cabinet-mini ${isTeam ? 'team' : 'person'}`}
+      type="button"
+      onClick={() => onOpen(item)}
+    >
+      <h3>{title}</h3>
+      <p className="cabinet-meta">{meta}</p>
+      {item.skills.length ? (
+        <div className="cabinet-chips">
+          {item.skills.slice(0, 4).map((skill) => (
+            <span key={skill}>
+              <StackIcon name={skill} />
+              {skill}
+            </span>
+          ))}
         </div>
-      )}
-      <p className="cabinet-note">{note}</p>
-    </>
+      ) : null}
+    </button>
+  )
+}
+
+function Ticket({
+  kind,
+  title,
+  cap,
+  who,
+  status,
+  onOpen,
+}: {
+  kind: 'apply' | 'invite'
+  title: string
+  cap: string
+  who: string
+  status: string
+  onOpen?: () => void
+}) {
+  return (
+    <article className={`cabinet-ticket ${kind}`}>
+      <div className="cabinet-ticket-cap">
+        <h3>{title}</h3>
+        <p>{cap}</p>
+      </div>
+      <div className="cabinet-ticket-body">
+        <div>
+          <p className="cabinet-who-line">{who}</p>
+          <span className="cabinet-chip-status">{status}</span>
+        </div>
+        {onOpen ? (
+          <div className="cabinet-row-actions">
+            <button className="ghost" type="button" onClick={onOpen}>
+              Открыть
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </article>
+  )
+}
+
+function EmptyLine({
+  text,
+  action,
+  onAction,
+}: {
+  text: string
+  action?: string
+  onAction?: () => void
+}) {
+  return (
+    <div className="cabinet-empty-block">
+      <p className="cabinet-empty">{text}</p>
+      {action && onAction ? (
+        <button className="cta" type="button" onClick={onAction}>
+          {action}
+        </button>
+      ) : null}
+    </div>
   )
 }
