@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { FORMAT_OPTIONS, STACK_GROUPS, UNIVERSITY_OPTIONS } from '../data/catalogOptions'
+import { StackIcon } from './StackIcon'
 import type { FiltersState, SortOption } from '../types'
 import { SearchIcon } from './Icons'
 
@@ -143,23 +144,20 @@ export function Filters({ filters, countLabel, onChange, onReset }: FiltersProps
           {STACK_GROUPS.map((group) => (
             <section className="stack-group" key={group.title}>
               <h3>{group.title}</h3>
-              {group.items.length ? (
-                <div className="chips">
-                  {group.items.map((name) => (
-                    <button
-                      key={name}
-                      className="chip"
-                      type="button"
-                      aria-pressed={filters.stacks.includes(name)}
-                      onClick={() => toggleStack(name)}
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <p>{'note' in group ? group.note : ''}</p>
-              )}
+              <div className="chips">
+                {group.items.map((name) => (
+                  <button
+                    key={name}
+                    className="chip"
+                    type="button"
+                    aria-pressed={filters.stacks.includes(name)}
+                    onClick={() => toggleStack(name)}
+                  >
+                    <StackIcon name={name} />
+                    {name}
+                  </button>
+                ))}
+              </div>
             </section>
           ))}
           {filters.stacks.length ? (

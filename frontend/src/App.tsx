@@ -1,11 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fetchListings } from './api/listings'
+import { clearSession, fetchCurrentUser, getStoredDisplayName, getStoredToken, type AuthUser } from './api/auth'
+import { createListing, fetchListings, fetchUserListings, ListingApiError } from './api/listings'
 import { AuthDialog } from './components/AuthDialog'
-import { CreateListingModal } from './components/CreateListingModal'
+import { CreateListingModal, type CreateListingPayload } from './components/CreateListingModal'
 import { Header } from './components/Header'
 import { ToastRegion } from './components/ToastRegion'
+import {
+  clearUserId,
+  loadActivity,
+  loadSavedIds,
+  recordActivity,
+  saveSavedIds,
+  saveUserId,
+  type CabinetActivity,
+} from './localStore'
+import { CabinetPage, type CabinetTab } from './pages/CabinetPage'
 import { DiscoverPage } from './pages/DiscoverPage'
-import type { DiscoverView, FiltersState, Listing, ListingKind, ToastMessage } from './types'
+import type { DiscoverView, FiltersState, Listing, ToastMessage } from './types'
 
 const emptyFilters: FiltersState = {
   search: '',
@@ -37,6 +48,7 @@ function matchesListing(item: Listing, view: DiscoverView, filters: FiltersState
       item.university,
       item.course,
       item.description,
+      item.githubUrl ?? '',
       ...item.skills,
     ]
       .join(' ')
@@ -48,18 +60,44 @@ function matchesListing(item: Listing, view: DiscoverView, filters: FiltersState
 }
 
 type CatalogLoadState = 'loading' | 'ready' | 'error'
+type AppScreen = 'catalog' | 'cabinet'
 
 function App() {
   const [view, setView] = useState<DiscoverView>('teams')
+  const [screen, setScreen] = useState<AppScreen>('catalog')
+  const [cabinetTab, setCabinetTab] = useState<CabinetTab>('home')
   const [filters, setFilters] = useState<FiltersState>(emptyFilters)
-  const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set())
+  const [savedIds, setSavedIds] = useState<Set<string>>(() => loadSavedIds())
   const [modalOpen, setModalOpen] = useState(false)
   const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null)
-  const [loginName, setLoginName] = useState<string | null>(null)
+  const [loginName, setLoginName] = useState<string | null>(() => getStoredDisplayName())
+  const [me, setMe] = useState<AuthUser | null>(null)
+  const [activity, setActivity] = useState<CabinetActivity[]>([])
   const [toasts, setToasts] = useState<ToastMessage[]>([])
   const [listings, setListings] = useState<Listing[]>([])
   const [catalogState, setCatalogState] = useState<CatalogLoadState>('loading')
   const [catalogError, setCatalogError] = useState<string | null>(null)
+  const [myListings, setMyListings] = useState<Listing[]>([])
+  const [myListingsState, setMyListingsState] = useState<CatalogLoadState>('ready')
+  const [myListingsError, setMyListingsError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const token = getStoredToken()
+    if (!token) return
+    fetchCurrentUser(token)
+      .then((user) => {
+        setMe(user)
+        setLoginName(user.full_name)
+        saveUserId(user.id)
+        setActivity(loadActivity(user.id))
+      })
+      .catch(() => {
+        clearSession()
+        clearUserId()
+        setLoginName(null)
+        setMe(null)
+      })
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -78,6 +116,25 @@ function App() {
       })
     return () => controller.abort()
   }, [])
+
+  useEffect(() => {
+    if (screen !== 'cabinet' || !me) return
+    const controller = new AbortController()
+    setMyListingsState('loading')
+    setMyListingsError(null)
+    fetchUserListings(me.id, controller.signal)
+      .then((items) => {
+        setMyListings(items)
+        setMyListingsState('ready')
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        setMyListingsState('error')
+        setMyListingsError('Не удалось загрузить твои анкеты.')
+        setMyListings([])
+      })
+    return () => controller.abort()
+  }, [screen, me])
 
   function showToast(title: string, message: string) {
     const id = Date.now() + Math.random()
@@ -100,71 +157,176 @@ function App() {
     )
   }, [listings, view, filters])
 
+  const savedListings = useMemo(
+    () => listings.filter((item) => savedIds.has(item.id)),
+    [listings, savedIds],
+  )
+
   function handleSave(id: string) {
     const alreadySaved = savedIds.has(id)
     setSavedIds((current) => {
       const next = new Set(current)
       if (alreadySaved) next.delete(id)
       else next.add(id)
+      saveSavedIds(next)
       return next
     })
     showToast(
       alreadySaved ? 'Убрано из сохранённых' : 'Анкета сохранена',
-      alreadySaved ? 'Эта анкета больше не в избранном.' : 'Можно вернуться к ней позже.',
+      alreadySaved ? 'Эта анкета больше не в избранном.' : 'Она в кабинете, в разделе «Сохранённое».',
     )
   }
 
   function handleContact(item: Listing) {
     const action = item.kind === 'team' ? 'Откликнуться' : 'Позвать в команду'
+    if (me) {
+      setActivity(
+        recordActivity(me.id, {
+          listingId: item.id,
+          listingName: item.name,
+          listingKind: item.kind,
+          action: item.kind === 'team' ? 'apply' : 'invite',
+          at: new Date().toISOString(),
+        }),
+      )
+    }
     showToast(action, `В рабочей версии «${action}» откроет сообщение для ${item.name}.`)
   }
 
-  function handleCreateSubmit(payload: { name: string; role: string; kind: ListingKind; stacks: string[] }) {
+  function openCreate() {
+    if (!getStoredToken()) {
+      setAuthMode('login')
+      showToast('Нужен вход', 'Войди или зарегистрируйся, затем опубликуй анкету.')
+      return
+    }
+    setModalOpen(true)
+  }
+
+  async function handleCreateSubmit(payload: CreateListingPayload) {
+    const token = getStoredToken()
+    if (!token) {
+      setModalOpen(false)
+      setAuthMode('login')
+      showToast('Нужен вход', 'Войди или зарегистрируйся, затем опубликуй анкету.')
+      throw new ListingApiError('Нужен вход.', 401)
+    }
+
+    try {
+      await createListing(token, payload)
+    } catch (caught) {
+      if (caught instanceof ListingApiError && caught.status === 401) {
+        clearSession()
+        clearUserId()
+        setLoginName(null)
+        setMe(null)
+        setModalOpen(false)
+        setAuthMode('login')
+        showToast('Сессия истекла', caught.message)
+      }
+      throw caught
+    }
+
+    const items = await fetchListings()
+    setListings(items)
+    setCatalogState('ready')
+    if (me) {
+      try {
+        setMyListings(await fetchUserListings(me.id))
+      } catch {
+        /* каталог уже обновлён */
+      }
+    }
     setModalOpen(false)
-    showToast(
-      'Анкета почти готова!',
-      `${payload.name}, черновик «${payload.role}» (${payload.stacks.join(', ')}) подготовлен. В рабочей версии добавим публикацию и сохранение.`,
-    )
+    setView(payload.kind === 'team' ? 'teams' : 'people')
+    showToast('Анкета опубликована', 'Она уже в каталоге и в кабинете.')
   }
 
   return (
     <>
       <Header
         view={view}
+        screen={screen}
         login={loginName}
-        onViewChange={setView}
+        onViewChange={(next) => {
+          setView(next)
+          setScreen('catalog')
+        }}
         onLogin={() => setAuthMode('login')}
         onRegister={() => setAuthMode('register')}
-        onLogout={() => setLoginName(null)}
-        onCreate={() => setModalOpen(true)}
+        onLogout={() => {
+          clearSession()
+          clearUserId()
+          setLoginName(null)
+          setMe(null)
+          setActivity([])
+          setMyListings([])
+          setScreen('catalog')
+        }}
+        onCreate={openCreate}
+        onCatalog={() => setScreen('catalog')}
+        onCabinet={() => {
+          if (!getStoredToken()) {
+            setAuthMode('login')
+            return
+          }
+          setScreen('cabinet')
+          window.scrollTo(0, 0)
+        }}
       />
 
       <main id="top">
-        <DiscoverPage
-          view={view}
-          filters={filters}
-          listings={visibleListings}
-          savedIds={savedIds}
-          loading={catalogState === 'loading'}
-          loadError={catalogState === 'error' ? catalogError : null}
-          onFiltersChange={setFilters}
-          onResetFilters={() => setFilters(emptyFilters)}
-          onSave={handleSave}
-          onContact={handleContact}
-        />
+        {screen === 'cabinet' && me ? (
+          <CabinetPage
+            me={me}
+            tab={cabinetTab}
+            myListings={myListings}
+            savedListings={savedListings}
+            catalog={listings}
+            activity={activity}
+            loading={myListingsState === 'loading'}
+            loadError={myListingsState === 'error' ? myListingsError : null}
+            savedIds={savedIds}
+            onTabChange={setCabinetTab}
+            onSave={handleSave}
+            onContact={handleContact}
+            onCatalog={() => setScreen('catalog')}
+            onCreate={openCreate}
+          />
+        ) : (
+          <DiscoverPage
+            view={view}
+            filters={filters}
+            listings={visibleListings}
+            savedIds={savedIds}
+            loading={catalogState === 'loading'}
+            loadError={catalogState === 'error' ? catalogError : null}
+            onFiltersChange={setFilters}
+            onResetFilters={() => setFilters(emptyFilters)}
+            onSave={handleSave}
+            onContact={handleContact}
+          />
+        )}
       </main>
 
       <AuthDialog
         mode={authMode}
         onClose={() => setAuthMode(null)}
         onSwitch={setAuthMode}
-        onSuccess={(login) => {
-          setLoginName(login)
+        onSuccess={(user, kind) => {
+          setMe(user)
+          setLoginName(user.full_name)
+          saveUserId(user.id)
+          setActivity(loadActivity(user.id))
           setAuthMode(null)
+          showToast(
+            kind === 'register' ? 'Аккаунт создан' : 'Вход выполнен',
+            kind === 'register' ? `${user.full_name}, ты в каталоге под своим именем.` : `Привет, ${user.full_name}.`,
+          )
         }}
       />
       <CreateListingModal
         open={modalOpen}
+        defaultName={loginName ?? ''}
         onClose={() => setModalOpen(false)}
         onSubmit={handleCreateSubmit}
       />
