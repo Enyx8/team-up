@@ -1,15 +1,14 @@
+import type { RoleFocus } from './data/catalogOptions'
+
 export type ListingKind = 'person' | 'team'
-export type AvatarTone = 'lavender' | 'peach' | 'blue' | 'mint' | 'yellow'
 export type Format = 'Онлайн' | 'Очно' | 'Гибрид'
 export type DiscoverView = 'people' | 'teams'
 export type SortOption = 'newest' | 'experience' | 'name'
 
 export type Listing = {
-  id: number
+  id: string
   kind: ListingKind
   name: string
-  initials: string
-  avatar: AvatarTone
   role: string
   university: string
   course: string
@@ -18,9 +17,10 @@ export type Listing = {
   skills: string[]
   format: Format
   badge: string
-  badgeKind: ListingKind
-  age: number
-  project?: string
+  createdAt: string
+  githubUrl: string | null
+  roleFocus: RoleFocus | null
+  slotsNeeded: number | null
 }
 
 export type ToastMessage = {
@@ -31,7 +31,7 @@ export type ToastMessage = {
 
 export type FiltersState = {
   search: string
-  stack: string
+  stacks: string[]
   university: string
   format: string
   sort: SortOption
