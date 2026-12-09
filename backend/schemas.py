@@ -90,7 +90,12 @@ class ListingCatalogResponse(ListingBase):
     author_github_url: str | None = None
 
 
-class ListingUpdateFull(ListingBase):
+class ListingUpdateFull(ListingCreate):
+    """Полная правка анкеты: те же поля, что при создании.
+
+    `status` и `hackathons_count` не входят в форму правки и сохраняются как есть.
+    """
+
     pass
 
 class ListingUpdatePartial(BaseModel):

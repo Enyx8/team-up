@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { clearSession, fetchCurrentUser, getStoredDisplayName, getStoredToken, type AuthUser } from './api/auth'
-import { createListing, fetchListings, fetchUserListings, ListingApiError } from './api/listings'
+import {
+  createListing,
+  deleteListing,
+  fetchListings,
+  fetchUserListings,
+  ListingApiError,
+  updateListing,
+} from './api/listings'
 import { AuthDialog } from './components/AuthDialog'
 import { CreateListingModal, type CreateListingPayload } from './components/CreateListingModal'
 import { Header } from './components/Header'
@@ -69,6 +76,7 @@ function App() {
   const [filters, setFilters] = useState<FiltersState>(emptyFilters)
   const [savedIds, setSavedIds] = useState<Set<string>>(() => loadSavedIds())
   const [modalOpen, setModalOpen] = useState(false)
+  const [editListing, setEditListing] = useState<Listing | null>(null)
   const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null)
   const [loginName, setLoginName] = useState<string | null>(() => getStoredDisplayName())
   const [me, setMe] = useState<AuthUser | null>(null)
@@ -241,6 +249,104 @@ function App() {
     showToast('Анкета опубликована', 'Она уже в каталоге и в кабинете.')
   }
 
+  function openEdit(item: Listing) {
+    if (!getStoredToken()) {
+      setAuthMode('login')
+      showToast('Нужен вход', 'Войди, чтобы редактировать анкету.')
+      return
+    }
+    setEditListing(item)
+  }
+
+  async function handleEditSubmit(payload: CreateListingPayload) {
+    const token = getStoredToken()
+    if (!token || !editListing) {
+      setEditListing(null)
+      setAuthMode('login')
+      showToast('Нужен вход', 'Войди, чтобы редактировать анкету.')
+      throw new ListingApiError('Нужен вход.', 401)
+    }
+
+    try {
+      await updateListing(token, editListing.id, payload)
+    } catch (caught) {
+      if (caught instanceof ListingApiError && caught.status === 401) {
+        clearSession()
+        clearUserId()
+        setLoginName(null)
+        setMe(null)
+        setEditListing(null)
+        setAuthMode('login')
+        showToast('Сессия истекла', caught.message)
+      }
+      throw caught
+    }
+
+    const items = await fetchListings()
+    setListings(items)
+    setCatalogState('ready')
+    if (me) {
+      try {
+        const [fresh, freshMe] = await Promise.all([
+          fetchUserListings(me.id),
+          fetchCurrentUser(token),
+        ])
+        setMyListings(fresh)
+        setMe(freshMe)
+        setLoginName(freshMe.full_name)
+        saveUserId(freshMe.id)
+      } catch {
+        /* каталог уже обновлён */
+      }
+    }
+    setEditListing(null)
+    showToast('Изменения сохранены', 'Карточка обновилась в каталоге и кабинете.')
+  }
+
+  async function handleDelete(item: Listing): Promise<boolean> {
+    const token = getStoredToken()
+    if (!token) {
+      setAuthMode('login')
+      showToast('Нужен вход', 'Войди, чтобы удалить анкету.')
+      return false
+    }
+
+    const confirmed = window.confirm(
+      'Вы точно уверены, что хотите удалить анкету? Это действие нельзя отменить.',
+    )
+    if (!confirmed) return false
+
+    try {
+      await deleteListing(token, item.id)
+    } catch (caught) {
+      if (caught instanceof ListingApiError && caught.status === 401) {
+        clearSession()
+        clearUserId()
+        setLoginName(null)
+        setMe(null)
+        setAuthMode('login')
+        showToast('Сессия истекла', caught.message)
+        return false
+      }
+      showToast(
+        'Не удалось удалить',
+        caught instanceof Error ? caught.message : 'Попробуй ещё раз.',
+      )
+      return false
+    }
+
+    try {
+      const items = await fetchListings()
+      setListings(items)
+      setCatalogState('ready')
+      if (me) setMyListings(await fetchUserListings(me.id))
+    } catch {
+      /* карточка уже удалена */
+    }
+    showToast('Анкета удалена', 'Она больше не показывается в каталоге и кабинете.')
+    return true
+  }
+
   return (
     <>
       <Header
@@ -291,6 +397,8 @@ function App() {
             onContact={handleContact}
             onCatalog={() => setScreen('catalog')}
             onCreate={openCreate}
+            onEdit={openEdit}
+            onDelete={handleDelete}
           />
         ) : (
           <DiscoverPage
@@ -325,10 +433,14 @@ function App() {
         }}
       />
       <CreateListingModal
-        open={modalOpen}
+        open={modalOpen || editListing !== null}
         defaultName={loginName ?? ''}
-        onClose={() => setModalOpen(false)}
-        onSubmit={handleCreateSubmit}
+        initial={editListing}
+        onClose={() => {
+          setModalOpen(false)
+          setEditListing(null)
+        }}
+        onSubmit={editListing ? handleEditSubmit : handleCreateSubmit}
       />
       <ToastRegion toasts={toasts} />
     </>

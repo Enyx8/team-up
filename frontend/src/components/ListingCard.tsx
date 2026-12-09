@@ -9,6 +9,8 @@ type ListingCardProps = {
   saved: boolean
   onSave: (id: string) => void
   onContact: (item: Listing) => void
+  onEdit?: (item: Listing) => void
+  onDelete?: (item: Listing) => void
   showContact?: boolean
   surface?: 'card' | 'dialog'
   onDialogClose?: () => void
@@ -28,6 +30,8 @@ export function ListingCard({
   saved,
   onSave,
   onContact,
+  onEdit,
+  onDelete,
   showContact = true,
   surface = 'card',
   onDialogClose,
@@ -221,6 +225,30 @@ export function ListingCard({
                   <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
                     <path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                   </svg>
+                </button>
+              ) : null}
+              {onEdit ? (
+                <button
+                  className="card-link profile-meet"
+                  type="button"
+                  onClick={() => {
+                    dialogRef.current?.close()
+                    onEdit(item)
+                  }}
+                >
+                  Редактировать
+                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M3 11.5 11.6 3l1.4 1.4L4.4 13H3v-1.5Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+                  </svg>
+                </button>
+              ) : null}
+              {onDelete ? (
+                <button
+                  className="card-link profile-delete"
+                  type="button"
+                  onClick={() => onDelete(item)}
+                >
+                  Удалить
                 </button>
               ) : null}
               <button

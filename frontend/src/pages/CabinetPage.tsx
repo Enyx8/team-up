@@ -31,6 +31,8 @@ type CabinetPageProps = {
   onContact: (item: Listing) => void
   onCatalog: () => void
   onCreate: () => void
+  onEdit: (item: Listing) => void
+  onDelete: (item: Listing) => Promise<boolean>
 }
 
 const NAV: { id: CabinetTab; label: string }[] = [
@@ -66,7 +68,7 @@ function findListing(id: string, pools: Listing[][]) {
   return null
 }
 
-function universityLabel(me: AuthUser, listings: Listing[]) {
+function universityLabel(listings: Listing[]) {
   const fromListing = listings.find((item) => item.university && item.university !== '—')?.university
   return fromListing ?? 'Вуз не указан'
 }
@@ -108,19 +110,27 @@ export function CabinetPage({
   onContact,
   onCatalog,
   onCreate,
+  onEdit,
+  onDelete,
 }: CabinetPageProps) {
   const [savedKind, setSavedKind] = useState<'teams' | 'people'>('teams')
   const [peek, setPeek] = useState<Listing | null>(null)
+
+  async function requestDelete(item: Listing) {
+    const deleted = await onDelete(item)
+    if (deleted) setPeek(null)
+  }
   const personListings = myListings.filter((item) => item.kind === 'person')
   const teamListings = myListings.filter((item) => item.kind === 'team')
   const applies = activity.filter((item) => item.action === 'apply')
   const invites = activity.filter((item) => item.action === 'invite')
-  const university = universityLabel(me, myListings)
+  const university = universityLabel(myListings)
   const course = courseLabel(me)
   const role = roleLabel(myListings)
   const skills = uniqueSkills(myListings)
   const savedTeams = savedListings.filter((item) => item.kind === 'team')
   const savedPeople = savedListings.filter((item) => item.kind === 'person')
+  const peekIsMine = peek ? myListings.some((item) => item.id === peek.id) : false
   const faceStyle = me.avatar_color ? { background: me.avatar_color } : undefined
 
   return (
@@ -182,7 +192,13 @@ export function CabinetPage({
                 <h2>Мои анкеты</h2>
                 {personListings.length ? (
                   personListings.map((item) => (
-                    <ListingMini key={item.id} item={item} onOpen={setPeek} />
+                    <ListingMini
+                      key={item.id}
+                      item={item}
+                      onOpen={setPeek}
+                      onEdit={onEdit}
+                      onDelete={requestDelete}
+                    />
                   ))
                 ) : (
                   <EmptyLine
@@ -237,7 +253,15 @@ export function CabinetPage({
               ) : loading ? (
                 <p className="cabinet-empty">Загружаем твои анкеты…</p>
               ) : personListings.length ? (
-                personListings.map((item) => <ListingMini key={item.id} item={item} onOpen={setPeek} />)
+                personListings.map((item) => (
+                  <ListingMini
+                    key={item.id}
+                    item={item}
+                    onOpen={setPeek}
+                    onEdit={onEdit}
+                    onDelete={requestDelete}
+                  />
+                ))
               ) : (
                 <EmptyLine
                   text="У тебя ещё нет анкеты. Опубликуй себя — карточка сразу попадёт в каталог."
@@ -258,7 +282,15 @@ export function CabinetPage({
               ) : loading ? (
                 <p className="cabinet-empty">Загружаем команды…</p>
               ) : teamListings.length ? (
-                teamListings.map((item) => <ListingMini key={item.id} item={item} onOpen={setPeek} />)
+                teamListings.map((item) => (
+                  <ListingMini
+                    key={item.id}
+                    item={item}
+                    onOpen={setPeek}
+                    onEdit={onEdit}
+                    onDelete={requestDelete}
+                  />
+                ))
               ) : (
                 <EmptyLine
                   text="Нет запроса команды. Опубликуй «ищу людей» — анкета появится здесь и в каталоге."
@@ -402,7 +434,9 @@ export function CabinetPage({
         <ListingCard
           item={peek}
           saved={savedIds.has(peek.id)}
-          showContact={!myListings.some((item) => item.id === peek.id)}
+          showContact={!peekIsMine}
+          onEdit={peekIsMine ? onEdit : undefined}
+          onDelete={peekIsMine ? requestDelete : undefined}
           surface="dialog"
           onSave={onSave}
           onContact={onContact}
@@ -437,10 +471,14 @@ function NavGlyph({ id }: { id: CabinetTab }) {
 function ListingMini({
   item,
   onOpen,
+  onEdit,
+  onDelete,
   saved,
 }: {
   item: Listing
   onOpen: (item: Listing) => void
+  onEdit?: (item: Listing) => void
+  onDelete?: (item: Listing) => void
   saved?: boolean
 }) {
   const isTeam = item.kind === 'team'
@@ -453,24 +491,36 @@ function ListingMini({
       ? `Ищут ${item.role} · ${item.university} · ты автор`
       : `${item.role} · ${item.format}`
   return (
-    <button
-      className={`cabinet-mini ${isTeam ? 'team' : 'person'}`}
-      type="button"
-      onClick={() => onOpen(item)}
-    >
-      <h3>{title}</h3>
-      <p className="cabinet-meta">{meta}</p>
-      {item.skills.length ? (
-        <div className="cabinet-chips">
-          {item.skills.slice(0, 4).map((skill) => (
-            <span key={skill}>
-              <StackIcon name={skill} />
-              {skill}
-            </span>
-          ))}
+    <article className={`cabinet-mini ${isTeam ? 'team' : 'person'}`}>
+      <button className="cabinet-mini-open" type="button" onClick={() => onOpen(item)}>
+        <h3>{title}</h3>
+        <p className="cabinet-meta">{meta}</p>
+        {item.skills.length ? (
+          <div className="cabinet-chips">
+            {item.skills.slice(0, 4).map((skill) => (
+              <span key={skill}>
+                <StackIcon name={skill} />
+                {skill}
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </button>
+      {onEdit || onDelete ? (
+        <div className="cabinet-mini-actions">
+          {onEdit ? (
+            <button className="ghost cabinet-mini-edit" type="button" onClick={() => onEdit(item)}>
+              Редактировать
+            </button>
+          ) : null}
+          {onDelete ? (
+            <button className="cabinet-mini-delete" type="button" onClick={() => onDelete(item)}>
+              Удалить
+            </button>
+          ) : null}
         </div>
       ) : null}
-    </button>
+    </article>
   )
 }
 

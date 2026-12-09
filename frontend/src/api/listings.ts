@@ -95,6 +95,8 @@ export function mapApiListingToListing(item: ApiListing): Listing {
     badge: badgeForListing(kind, item.slots_needed),
     createdAt: item.created_at,
     githubUrl: githubForListing(kind, item),
+    roleFocus: item.role_focus,
+    slotsNeeded: item.slots_needed,
   }
 }
 
@@ -132,33 +134,42 @@ function formatToApi(format: Format): 'online' | 'offline' {
   return format === 'Очно' ? 'offline' : 'online'
 }
 
-export async function createListing(token: string, input: CreateListingInput): Promise<Listing> {
+function listingBody(input: CreateListingInput) {
+  return {
+    type: input.kind === 'person' ? 'seeking_team' : 'seeking_members',
+    role_focus: input.role,
+    bio: input.about || null,
+    format: formatToApi(input.format),
+    github_url: input.githubUrl || null,
+    skills: input.stacks,
+    slots_needed: input.kind === 'team' ? input.slotsNeeded : null,
+    full_name: input.fullName,
+    university: input.university || null,
+  }
+}
+
+async function saveListing(
+  token: string,
+  path: string,
+  method: 'POST' | 'PUT',
+  input: CreateListingInput,
+): Promise<Listing> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}/listings`, {
-      method: 'POST',
+    response = await fetch(`${API_BASE}${path}`, {
+      method,
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({
-        type: input.kind === 'person' ? 'seeking_team' : 'seeking_members',
-        role_focus: input.role,
-        bio: input.about || null,
-        format: formatToApi(input.format),
-        github_url: input.githubUrl || null,
-        skills: input.stacks,
-        slots_needed: input.kind === 'team' ? input.slotsNeeded : null,
-        full_name: input.fullName,
-        university: input.university || null,
-      }),
+      body: JSON.stringify(listingBody(input)),
     })
   } catch {
     throw new ListingApiError('Не удалось связаться с API. Проверь, что он запущен на порту 8000.', 0)
   }
 
   if (response.status === 401) {
-    throw new ListingApiError('Сессия истекла. Войди снова, затем опубликуй анкету.', 401)
+    throw new ListingApiError('Сессия истекла. Войди снова.', 401)
   }
   if (!response.ok) {
     let detail = `Сервер вернул ошибку ${response.status}`
@@ -173,4 +184,42 @@ export async function createListing(token: string, input: CreateListingInput): P
 
   const data = (await response.json()) as ApiListing
   return mapApiListingToListing(data)
+}
+
+export function createListing(token: string, input: CreateListingInput): Promise<Listing> {
+  return saveListing(token, '/listings', 'POST', input)
+}
+
+export function updateListing(
+  token: string,
+  listingId: string,
+  input: CreateListingInput,
+): Promise<Listing> {
+  return saveListing(token, `/listings/${listingId}`, 'PUT', input)
+}
+
+export async function deleteListing(token: string, listingId: string): Promise<void> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/listings/${listingId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  } catch {
+    throw new ListingApiError('Не удалось связаться с API. Проверь, что он запущен на порту 8000.', 0)
+  }
+
+  if (response.status === 401) {
+    throw new ListingApiError('Сессия истекла. Войди снова.', 401)
+  }
+  if (!response.ok) {
+    let detail = `Сервер вернул ошибку ${response.status}`
+    try {
+      const payload = (await response.json()) as { detail?: unknown }
+      if (typeof payload.detail === 'string') detail = payload.detail
+    } catch {
+      /* keep default */
+    }
+    throw new ListingApiError(detail, response.status)
+  }
 }
