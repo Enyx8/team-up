@@ -1,3 +1,5 @@
+import type { RoleFocus } from './data/catalogOptions'
+
 export type ListingKind = 'person' | 'team'
 export type Format = 'Онлайн' | 'Очно' | 'Гибрид'
 export type DiscoverView = 'people' | 'teams'
@@ -17,6 +19,8 @@ export type Listing = {
   badge: string
   createdAt: string
   githubUrl: string | null
+  roleFocus: RoleFocus | null
+  slotsNeeded: number | null
 }
 
 export type ToastMessage = {

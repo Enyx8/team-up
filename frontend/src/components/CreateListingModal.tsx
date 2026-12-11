@@ -6,7 +6,7 @@ import {
   UNIVERSITY_OPTIONS,
   type RoleFocus,
 } from '../data/catalogOptions'
-import type { Format, ListingKind } from '../types'
+import type { Format, Listing, ListingKind } from '../types'
 import { StackIcon } from './StackIcon'
 
 export type CreateListingPayload = {
@@ -24,14 +24,33 @@ export type CreateListingPayload = {
 type CreateListingModalProps = {
   open: boolean
   defaultName: string
+  initial?: Listing | null
   onClose: () => void
   onSubmit: (payload: CreateListingPayload) => Promise<void>
 }
 
-export function CreateListingModal({ open, defaultName, onClose, onSubmit }: CreateListingModalProps) {
+export function CreateListingModal({
+  open,
+  defaultName,
+  initial = null,
+  onClose,
+  onSubmit,
+}: CreateListingModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const [kind, setKind] = useState<ListingKind>('person')
-  const [stacks, setStacks] = useState<string[]>([])
+  const editing = initial !== null
+  const initialRole = initial?.roleFocus ?? null
+  const roleDefault: RoleFocus =
+    initialRole && ROLE_OPTIONS.some((item) => item.value === initialRole) ? initialRole : 'frontend'
+  const universityDefault = initial && initial.university !== '—' ? initial.university : ''
+  const formatDefault: Format = initial?.format === 'Очно' ? 'Очно' : 'Онлайн'
+  const slotsDefault = initial?.slotsNeeded && initial.slotsNeeded > 0 ? initial.slotsNeeded : 1
+  const universityChoices: readonly string[] =
+    universityDefault && !(UNIVERSITY_OPTIONS as readonly string[]).includes(universityDefault)
+      ? [universityDefault, ...UNIVERSITY_OPTIONS]
+      : UNIVERSITY_OPTIONS
+
+  const [kind, setKind] = useState<ListingKind>(initial?.kind ?? 'person')
+  const [stacks, setStacks] = useState<string[]>(initial?.skills ?? [])
   const [stackError, setStackError] = useState('')
   const [formError, setFormError] = useState('')
   const [pending, setPending] = useState(false)
@@ -41,10 +60,6 @@ export function CreateListingModal({ open, defaultName, onClose, onSubmit }: Cre
     if (!dialog) return
     const unlock = () => {
       document.body.style.overflow = ''
-      setStacks([])
-      setStackError('')
-      setFormError('')
-      setPending(false)
     }
     dialog.addEventListener('close', unlock)
     return () => dialog.removeEventListener('close', unlock)
@@ -61,6 +76,15 @@ export function CreateListingModal({ open, defaultName, onClose, onSubmit }: Cre
       dialog.close()
     }
   }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    setKind(initial?.kind ?? 'person')
+    setStacks(initial ? [...initial.skills] : [])
+    setStackError('')
+    setFormError('')
+    setPending(false)
+  }, [open, initial])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -89,13 +113,20 @@ export function CreateListingModal({ open, defaultName, onClose, onSubmit }: Cre
         format: String(data.get('format') ?? 'Онлайн') as Format,
         githubUrl: String(data.get('githubUrl') ?? '').trim(),
         about: String(data.get('about') ?? '').trim(),
-        slotsNeeded: Number(data.get('slotsNeeded') || 1),
+        slotsNeeded: kind === 'team' ? Number(data.get('slotsNeeded') || 1) : 1,
       })
-      form.reset()
-      setKind('person')
-      setStacks([])
+      if (!editing) {
+        form.reset()
+        setKind('person')
+        setStacks([])
+      }
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : 'Не получилось опубликовать анкету.'
+      const message =
+        caught instanceof Error
+          ? caught.message
+          : editing
+            ? 'Не получилось сохранить изменения.'
+            : 'Не получилось опубликовать анкету.'
       setFormError(message)
     } finally {
       setPending(false)
@@ -114,16 +145,26 @@ export function CreateListingModal({ open, defaultName, onClose, onSubmit }: Cre
       <div className="modal-head">
         <div>
           <div className="eyebrow">
-            <span className="eyebrow-dot" /> Твой следующий шаг
+            <span className="eyebrow-dot" /> {editing ? 'Твоя анкета' : 'Твой следующий шаг'}
           </div>
-          <h2 id="modal-title">{kind === 'person' ? 'Ищу команду' : 'Ищем людей'}</h2>
-          <p>Покажи, что умеешь, и найди единомышленников.</p>
+          <h2 id="modal-title">
+            {editing ? 'Редактировать анкету' : kind === 'person' ? 'Ищу команду' : 'Ищем людей'}
+          </h2>
+          <p>
+            {editing
+              ? 'Обнови данные — изменения сразу появятся в каталоге.'
+              : 'Покажи, что умеешь, и найди единомышленников.'}
+          </p>
         </div>
         <button className="close-modal" type="button" aria-label="Закрыть окно" onClick={onClose}>
           ✕
         </button>
       </div>
-      <form className="create-form" onSubmit={handleSubmit} key={`${open}-${defaultName}`}>
+      <form
+        className="create-form"
+        onSubmit={handleSubmit}
+        key={`${open}-${initial?.id ?? defaultName}`}
+      >
         <div className="form-mode" role="group" aria-label="Тип анкеты">
           <button
             type="button"
@@ -146,7 +187,7 @@ export function CreateListingModal({ open, defaultName, onClose, onSubmit }: Cre
             id="profile-name"
             name="name"
             placeholder="Например, Аня Смирнова"
-            defaultValue={defaultName}
+            defaultValue={initial?.name ?? defaultName}
             required
             maxLength={150}
           />
@@ -154,7 +195,7 @@ export function CreateListingModal({ open, defaultName, onClose, onSubmit }: Cre
         <div className="form-row">
           <div className="form-field">
             <label htmlFor="profile-role">{kind === 'person' ? 'Твоя роль' : 'Кого ищете'}</label>
-            <select id="profile-role" name="role" required defaultValue="frontend">
+            <select id="profile-role" name="role" required defaultValue={roleDefault}>
               {ROLE_OPTIONS.map((item) => (
                 <option key={item.value} value={item.value}>
                   {item.label}
@@ -164,9 +205,9 @@ export function CreateListingModal({ open, defaultName, onClose, onSubmit }: Cre
           </div>
           <div className="form-field">
             <label htmlFor="profile-university">Вуз</label>
-            <select id="profile-university" name="university" defaultValue="">
+            <select id="profile-university" name="university" defaultValue={universityDefault}>
               <option value="">Выбрать вуз</option>
-              {UNIVERSITY_OPTIONS.map((university) => (
+              {universityChoices.map((university) => (
                 <option key={university} value={university}>
                   {university}
                 </option>
@@ -177,7 +218,15 @@ export function CreateListingModal({ open, defaultName, onClose, onSubmit }: Cre
         {kind === 'team' ? (
           <div className="form-field">
             <label htmlFor="profile-slots">Сколько человек нужно</label>
-            <input id="profile-slots" name="slotsNeeded" type="number" min={1} max={10} defaultValue={1} required />
+            <input
+              id="profile-slots"
+              name="slotsNeeded"
+              type="number"
+              min={1}
+              max={10}
+              defaultValue={slotsDefault}
+              required
+            />
           </div>
         ) : null}
         <div className="form-field">
@@ -215,7 +264,7 @@ export function CreateListingModal({ open, defaultName, onClose, onSubmit }: Cre
         </div>
         <div className="form-field">
           <label htmlFor="profile-format">Формат</label>
-          <select id="profile-format" name="format" defaultValue={CREATE_FORMAT_OPTIONS[0]}>
+          <select id="profile-format" name="format" defaultValue={formatDefault}>
             {CREATE_FORMAT_OPTIONS.map((format) => (
               <option key={format} value={format}>
                 {format}
@@ -233,6 +282,7 @@ export function CreateListingModal({ open, defaultName, onClose, onSubmit }: Cre
             type="text"
             inputMode="url"
             maxLength={255}
+            defaultValue={initial?.githubUrl ?? ''}
             placeholder={
               kind === 'person'
                 ? 'https://github.com/username'
@@ -245,6 +295,7 @@ export function CreateListingModal({ open, defaultName, onClose, onSubmit }: Cre
           <textarea
             id="profile-about"
             name="about"
+            defaultValue={initial?.description ?? ''}
             placeholder="Что тебе интересно, какой опыт уже есть и кого ищешь..."
           />
         </div>
@@ -253,10 +304,20 @@ export function CreateListingModal({ open, defaultName, onClose, onSubmit }: Cre
             {formError}
           </p>
         ) : (
-          <p className="form-help">Анкета сразу появится в каталоге. Нужен вход на сайт.</p>
+          <p className="form-help">
+            {editing
+              ? 'Изменения сразу появятся в каталоге и кабинете.'
+              : 'Анкета сразу появится в каталоге. Нужен вход на сайт.'}
+          </p>
         )}
         <button className="button button-purple" type="submit" disabled={pending}>
-          {pending ? 'Публикуем…' : 'Опубликовать анкету'}
+          {pending
+            ? editing
+              ? 'Сохраняем…'
+              : 'Публикуем…'
+            : editing
+              ? 'Сохранить изменения'
+              : 'Опубликовать анкету'}
         </button>
       </form>
     </dialog>

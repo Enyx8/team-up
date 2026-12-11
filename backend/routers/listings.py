@@ -12,11 +12,96 @@ from schemas import (
     ListingUpdatePartial,
     ListingUpdateFull,
 )
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from auth import CurrentUser
 
 router = APIRouter()
+
+def is_admin(db: Session, user_id: uuid.UUID) -> bool:
+    return db.get(models.Admin, user_id) is not None
+
+def _resolve_skills(
+    db: Session, names: list[str]
+) -> tuple[list[str], dict[str, models.Skills]]:
+    """Проверяет, что все навыки есть в справочнике. Возвращает имена и строки skills."""
+    skill_names = [name.strip() for name in names if name.strip()]
+    if not skill_names:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Нужен хотя бы один навык",
+        )
+
+    skill_rows = db.execute(
+        select(models.Skills).where(models.Skills.name.in_(skill_names))
+    ).scalars().all()
+    skills_by_name = {row.name: row for row in skill_rows}
+    missing = [name for name in skill_names if name not in skills_by_name]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Неизвестный навык: {', '.join(missing)}",
+        )
+    return skill_names, skills_by_name
+
+
+def _replace_listing_skills(
+    db: Session,
+    listing_id: uuid.UUID,
+    skill_names: list[str],
+    skills_by_name: dict[str, models.Skills],
+) -> None:
+    db.execute(
+        delete(models.ListingSkills).where(models.ListingSkills.listing_id == listing_id)
+    )
+    for name in skill_names:
+        db.add(models.ListingSkills(listing_id=listing_id, skill_id=skills_by_name[name].id))
+
+
+def _replace_listing_role(
+    db: Session, listing: models.Listing, slots_needed: int | None
+) -> None:
+    db.execute(
+        delete(models.ListingRoles).where(models.ListingRoles.listing_id == listing.id)
+    )
+    if listing.type == "seeking_members":
+        db.add(
+            models.ListingRoles(
+                listing_id=listing.id,
+                role_focus=listing.role_focus,
+                slots_needed=slots_needed or 1,
+            )
+        )
+
+
+def _apply_author_profile(
+    db: Session,
+    user: models.User,
+    full_name: str,
+    university: str | None,
+    github: str | None,
+    listing_type: str,
+    *,
+    clear_empty: bool = False,
+) -> None:
+    """Имя и вуз живут в users, GitHub студента — тоже в users.
+
+    clear_empty=True используется при правке: пустое значение очищает поле.
+    """
+    user.full_name = full_name.strip()
+
+    if listing_type == "seeking_team" and (github or clear_empty):
+        user.github_url = github
+
+    if university:
+        university_row = db.execute(
+            select(models.Universities).where(models.Universities.name == university)
+        ).scalars().first()
+        if university_row:
+            user.university_id = university_row.id
+    elif clear_empty:
+        user.university_id = None
+
 
 """
 ------------------
@@ -54,20 +139,7 @@ def get_listings(db: Annotated[Session, Depends(get_db)]):
     status_code=status.HTTP_201_CREATED,
 )
 def create_listing(listing: ListingCreate, current_user: CurrentUser, db: Annotated[Session, Depends(get_db)]):
-    skill_names = [name.strip() for name in listing.skills if name.strip()]
-    if not skill_names:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Нужен хотя бы один навык")
-
-    skill_rows = db.execute(
-        select(models.Skills).where(models.Skills.name.in_(skill_names))
-    ).scalars().all()
-    skills_by_name = {row.name: row for row in skill_rows}
-    missing = [name for name in skill_names if name not in skills_by_name]
-    if missing:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Неизвестный навык: {', '.join(missing)}",
-        )
+    skill_names, skills_by_name = _resolve_skills(db, listing.skills)
 
     if listing.type == "seeking_members" and not listing.role_focus:
         raise HTTPException(
@@ -91,28 +163,11 @@ def create_listing(listing: ListingCreate, current_user: CurrentUser, db: Annota
     db.add(new_listing)
     db.flush()
 
-    for name in skill_names:
-        skill = skills_by_name[name]
-        db.add(models.ListingSkills(listing_id=new_listing.id, skill_id=skill.id))
-
-    if listing.type == "seeking_members":
-        db.add(
-            models.ListingRoles(
-                listing_id=new_listing.id,
-                role_focus=listing.role_focus,
-                slots_needed=listing.slots_needed or 1,
-            )
-        )
-
-    current_user.full_name = listing.full_name.strip()
-    if listing.type == "seeking_team" and github:
-        current_user.github_url = github
-    if listing.university:
-        university = db.execute(
-            select(models.Universities).where(models.Universities.name == listing.university)
-        ).scalars().first()
-        if university:
-            current_user.university_id = university.id
+    _replace_listing_skills(db, new_listing.id, skill_names, skills_by_name)
+    _replace_listing_role(db, new_listing, listing.slots_needed)
+    _apply_author_profile(
+        db, current_user, listing.full_name, listing.university, github, listing.type
+    )
 
     db.commit()
     db.refresh(new_listing)
@@ -127,7 +182,7 @@ def create_listing(listing: ListingCreate, current_user: CurrentUser, db: Annota
 ----------UPDATING--------
 --------------------------
 """
-@router.put('/{listing_id}', response_model=ListingResponse)
+@router.put('/{listing_id}', response_model=ListingCatalogResponse)
 def update_listing_full(listing_data: ListingUpdateFull, listing_id: uuid.UUID,
                         current_user: CurrentUser, db: Annotated[Session, Depends(get_db)]):
     result = db.execute(select(models.Listing).where(models.Listing.id == listing_id))
@@ -135,20 +190,43 @@ def update_listing_full(listing_data: ListingUpdateFull, listing_id: uuid.UUID,
     if not listing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Listing not found")
 
-    if listing.author_id != current_user.id:
+    if listing.author_id != current_user.id and not is_admin(db, current_user.id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Not authorized to edit this post')
+
+    skill_names, skills_by_name = _resolve_skills(db, listing_data.skills)
+
+    if listing_data.type == "seeking_members" and not listing_data.role_focus:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Для запроса команды укажи роль",
+        )
+
+    github = listing_data.github_url.strip() if listing_data.github_url else None
 
     listing.type = listing_data.type
     listing.role_focus = listing_data.role_focus
     listing.bio = listing_data.bio
     listing.format = listing_data.format
-    listing.status = listing_data.status
-    listing.hackathons_count = listing_data.hackathons_count
-    listing.github_url = listing_data.github_url
+    listing.github_url = github if listing_data.type == "seeking_members" else None
+
+    _replace_listing_skills(db, listing.id, skill_names, skills_by_name)
+    _replace_listing_role(db, listing, listing_data.slots_needed)
+    _apply_author_profile(
+        db,
+        current_user,
+        listing_data.full_name,
+        listing_data.university,
+        github,
+        listing_data.type,
+        clear_empty=True,
+    )
 
     db.commit()
     db.refresh(listing)
-    return listing
+    catalog_item = enrich_one(db, listing)
+    if not catalog_item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Listing author not found")
+    return catalog_item
 
 @router.patch('/{listing_id}', response_model=ListingResponse)
 def update_listing_partial(listing_data: ListingUpdatePartial, listing_id: uuid.UUID,
@@ -158,7 +236,7 @@ def update_listing_partial(listing_data: ListingUpdatePartial, listing_id: uuid.
     if not listing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Listing not found")
 
-    if listing.author_id != current_user.id:
+    if listing.author_id != current_user.id and not is_admin(db, current_user.id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Not authorized to edit this post')
 
     update_data = listing_data.model_dump(exclude_unset=True)
@@ -181,7 +259,7 @@ def delete_listing(listing_id: uuid.UUID, current_user: CurrentUser, db: Annotat
     if not listing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Listing not found")
 
-    if listing.author_id != current_user.id:
+    if listing.author_id != current_user.id and not is_admin(db, current_user.id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Not authorized to delete this post')
 
     db.delete(listing)

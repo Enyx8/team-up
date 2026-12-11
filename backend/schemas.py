@@ -4,6 +4,7 @@ from typing import Literal, Text
 
 from pydantic import BaseModel, ConfigDict, Field, EmailStr
 
+
 class UserBase(BaseModel):
     full_name: str = Field(max_length=255)
     university_id: int | None = Field(default=None, ge=1)
@@ -12,11 +13,13 @@ class UserBase(BaseModel):
     avatar_color: str | None = Field(max_length=7, default=None)
     github_url: str | None = Field(max_length=255, default=None)
 
+
 class UserPublicResponse(UserBase):
     """Ответ GET /{user_id} для публичных инстанций появления юзера (например в листинге)"""
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     created_at: datetime
+
 
 class UserPrivateResponse(UserBase):
     """Ответ GET /{user_id} для приватных инстанций появления юзера (например в профиле самого юзера)"""
@@ -24,10 +27,12 @@ class UserPrivateResponse(UserBase):
     id: uuid.UUID
     created_at: datetime
     email: EmailStr = Field(max_length=255)
-    
+
+
 class UserCreate(UserBase):
     email: EmailStr = Field(max_length=255)
     password: str = Field(min_length=8, max_length=255)
+
 
 class UserUpdatePartial(BaseModel):
     full_name: str | None = Field(max_length=255, default=None)
@@ -39,9 +44,11 @@ class UserUpdatePartial(BaseModel):
     password: str | None = Field(min_length=8, max_length=255, default=None)
     github_url: str | None = Field(max_length=255, default=None)
 
+
 class Token(BaseModel):
     access_token: str
     token_type: str
+
 
 class ListingBase(BaseModel):
     type: Literal["seeking_team", "seeking_members"]
@@ -65,6 +72,7 @@ class ListingCreate(BaseModel):
     slots_needed: int | None = Field(default=None, ge=1, le=20)
     full_name: str = Field(max_length=150)
     university: str | None = Field(default=None, max_length=100)
+
 
 class ListingResponse(ListingBase):
     author_id: uuid.UUID
@@ -90,8 +98,14 @@ class ListingCatalogResponse(ListingBase):
     author_github_url: str | None = None
 
 
-class ListingUpdateFull(ListingBase):
+class ListingUpdateFull(ListingCreate):
+    """Полная правка анкеты: те же поля, что при создании.
+
+    `status` и `hackathons_count` не входят в форму правки и сохраняются как есть.
+    """
+
     pass
+
 
 class ListingUpdatePartial(BaseModel):
     type: Literal["seeking_team", "seeking_members"] | None = Field(default=None)
