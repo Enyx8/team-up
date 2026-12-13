@@ -16,6 +16,7 @@ class UserBase(BaseModel):
 
 class UserPublicResponse(UserBase):
     """Ответ GET /{user_id} для публичных инстанций появления юзера (например в листинге)"""
+
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     created_at: datetime
@@ -23,6 +24,7 @@ class UserPublicResponse(UserBase):
 
 class UserPrivateResponse(UserBase):
     """Ответ GET /{user_id} для приватных инстанций появления юзера (например в профиле самого юзера)"""
+
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     created_at: datetime
@@ -52,9 +54,22 @@ class Token(BaseModel):
 
 class ListingBase(BaseModel):
     type: Literal["seeking_team", "seeking_members"]
-    role_focus: Literal["backend", "frontend", "fullstack", "mobile", "ml",
-    "data", "devops", "qa", "design", "pm"] | None = Field(default=None)
-    bio: Text | None = Field(max_length=500, default=None)
+    role_focus: (
+        Literal[
+            "backend",
+            "frontend",
+            "fullstack",
+            "mobile",
+            "ml",
+            "data",
+            "devops",
+            "qa",
+            "design",
+            "pm",
+        ]
+        | None
+    ) = Field(default=None)
+    bio: str | None = Field(max_length=500, default=None)
     format: Literal["online", "offline"]
     status: Literal["active", "closed"]
     hackathons_count: int = Field(ge=0)
@@ -63,9 +78,22 @@ class ListingBase(BaseModel):
 
 class ListingCreate(BaseModel):
     type: Literal["seeking_team", "seeking_members"]
-    role_focus: Literal["backend", "frontend", "fullstack", "mobile", "ml",
-    "data", "devops", "qa", "design", "pm"] | None = Field(default=None)
-    bio: Text | None = Field(max_length=500, default=None)
+    role_focus: (
+        Literal[
+            "backend",
+            "frontend",
+            "fullstack",
+            "mobile",
+            "ml",
+            "data",
+            "devops",
+            "qa",
+            "design",
+            "pm",
+        ]
+        | None
+    ) = Field(default=None)
+    bio: str | None = Field(max_length=500, default=None)
     format: Literal["online", "offline"]
     github_url: str | None = Field(default=None, max_length=255)
     skills: list[str] = Field(min_length=1)
@@ -109,13 +137,28 @@ class ListingUpdateFull(ListingCreate):
 
 class ListingUpdatePartial(BaseModel):
     type: Literal["seeking_team", "seeking_members"] | None = Field(default=None)
-    role_focus: Literal["backend", "frontend", "fullstack", "mobile",
-    "ml", "data", "devops", "qa",
-    "design", "pm"] | None = Field(default=None)
-    bio: Text | None = Field(default=None, max_length=500)
+    role_focus: (
+        Literal[
+            "backend",
+            "frontend",
+            "fullstack",
+            "mobile",
+            "ml",
+            "data",
+            "devops",
+            "qa",
+            "design",
+            "pm",
+        ]
+        | None
+    ) = Field(default=None)
+    bio: str | None = Field(default=None, max_length=500)
     format: Literal["online", "offline"] | None = Field(default=None)
     status: Literal["active", "closed"] | None = Field(default=None)
     hackathons_count: int | None = Field(default=None, ge=0)
     github_url: str | None = Field(default=None, max_length=255)
 
 
+class DashboardStats(BaseModel):
+    name: str
+    users_count: int

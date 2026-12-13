@@ -352,5 +352,30 @@ def delete_listing(
             detail="Not authorized to delete this post",
         )
 
+    # also delete the skills in user_skills
+    author_id = db.scalar(
+        select(models.Listing.author_id).where(models.Listing.id == listing_id)
+    )
+    stmt = (
+        select(models.UserSkills)
+        .join(
+            models.ListingSkills,
+            models.ListingSkills.skill_id == models.UserSkills.skill_id,
+        )
+        .where(
+            models.ListingSkills.listing_id == listing_id,
+            models.UserSkills.user_id == author_id,
+        )
+    )
+
+    rows = db.execute(stmt).scalars().all()
+    for row in rows:
+        db.delete(row)
+
+    db.execute(
+        delete(models.ListingSkills).where(
+            models.ListingSkills.listing_id == listing_id
+        )
+    )
     db.delete(listing)
     db.commit()
