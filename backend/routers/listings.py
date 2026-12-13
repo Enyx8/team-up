@@ -49,12 +49,7 @@ def _resolve_skills(
     return skill_names, skills_by_name
 
 
-def _replace_listing_skills(
-    db: Session,
-    listing_id: uuid.UUID,
-    skill_names: list[str],
-    skills_by_name: dict[str, models.Skills],
-) -> None:
+def _delete_user_skills_tied_to_listing(db: Session, listing_id: uuid.UUID) -> None:
     # also delete the skills for user
     author_id = db.scalar(
         select(models.Listing.author_id).where(models.Listing.id == listing_id)
@@ -75,10 +70,24 @@ def _replace_listing_skills(
     for row in rows:
         db.delete(row)
 
+
+def _replace_listing_skills(
+    db: Session,
+    listing_id: uuid.UUID,
+    skill_names: list[str],
+    skills_by_name: dict[str, models.Skills],
+) -> None:
+    # also delete the skills for user
+    _delete_user_skills_tied_to_listing(db, listing_id)
+
     db.execute(
         delete(models.ListingSkills).where(
             models.ListingSkills.listing_id == listing_id
         )
+    )
+
+    author_id = db.scalar(
+        select(models.Listing.author_id).where(models.Listing.id == listing_id)
     )
 
     for name in skill_names:
@@ -353,29 +362,7 @@ def delete_listing(
         )
 
     # also delete the skills in user_skills
-    author_id = db.scalar(
-        select(models.Listing.author_id).where(models.Listing.id == listing_id)
-    )
-    stmt = (
-        select(models.UserSkills)
-        .join(
-            models.ListingSkills,
-            models.ListingSkills.skill_id == models.UserSkills.skill_id,
-        )
-        .where(
-            models.ListingSkills.listing_id == listing_id,
-            models.UserSkills.user_id == author_id,
-        )
-    )
+    _delete_user_skills_tied_to_listing(db, listing_id)
 
-    rows = db.execute(stmt).scalars().all()
-    for row in rows:
-        db.delete(row)
-
-    db.execute(
-        delete(models.ListingSkills).where(
-            models.ListingSkills.listing_id == listing_id
-        )
-    )
     db.delete(listing)
     db.commit()
