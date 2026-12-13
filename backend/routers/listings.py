@@ -91,12 +91,17 @@ def _replace_listing_skills(
     )
 
     for name in skill_names:
-        db.add(
-            models.ListingSkills(
-                listing_id=listing_id, skill_id=skills_by_name[name].id
+        skill_id = skills_by_name[name].id
+        db.add(models.ListingSkills(listing_id=listing_id, skill_id=skill_id))
+        existing = set(
+            db.scalars(
+                select(models.UserSkills.skill_id).where(
+                    models.UserSkills.user_id == author_id
+                )
             )
         )
-        db.add(models.UserSkills(user_id=author_id, skill_id=skills_by_name[name].id))
+        if skill_id not in existing:
+            db.add(models.UserSkills(user_id=author_id, skill_id=skill_id))
 
 
 def _replace_listing_role(
