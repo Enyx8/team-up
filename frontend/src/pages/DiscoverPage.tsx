@@ -7,12 +7,16 @@ type DiscoverPageProps = {
   filters: FiltersState
   listings: Listing[]
   savedIds: Set<string>
+  isAdmin: boolean
   loading?: boolean
   loadError?: string | null
   onFiltersChange: (filters: FiltersState) => void
   onResetFilters: () => void
   onSave: (id: string) => void
   onContact: (item: Listing) => void
+  onEdit: (item: Listing) => void
+  onDelete: (item: Listing) => void
+  onDeleteUser: (item: Listing) => void
 }
 
 function pluralize(count: number, one: string, few: string, many: string) {
@@ -28,12 +32,16 @@ export function DiscoverPage({
   filters,
   listings,
   savedIds,
+  isAdmin,
   loading = false,
   loadError = null,
   onFiltersChange,
   onResetFilters,
   onSave,
   onContact,
+  onEdit,
+  onDelete,
+  onDeleteUser,
 }: DiscoverPageProps) {
   const noun =
     view === 'people'
@@ -64,6 +72,11 @@ export function DiscoverPage({
               key={item.id}
               item={item}
               saved={savedIds.has(item.id)}
+              isAdmin={isAdmin}
+              onEdit={isAdmin ? onEdit : undefined}
+              onDelete={isAdmin ? onDelete : undefined}
+              onDeleteUser={isAdmin ? onDeleteUser : undefined}
+              showContact={!isAdmin}
               onSave={onSave}
               onContact={onContact}
             />

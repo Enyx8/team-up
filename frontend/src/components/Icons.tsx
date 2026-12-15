@@ -125,6 +125,15 @@ export function BookmarkIcon() {
   )
 }
 
+export function TelegramIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="12" fill="#2AABEE" />
+      <path d="m18.7 6.7-2.8 12.1c-.2.9-.7 1.1-1.4.7l-3.8-2.8-1.8 1.7c-.2.2-.4.4-.8.4l.3-3.9 7.1-6.4c.3-.3-.1-.4-.4-.2l-8.8 5.5-3.8-1.2c-.8-.3-.8-.8.2-1.2l14.9-5.8c.7-.2 1.2.2.9.9Z" fill="#fff" />
+    </svg>
+  )
+}
+
 export function ArrowIcon({ className }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" className={className}>

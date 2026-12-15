@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { githubHref } from '../api/listings'
+import { githubHref, normalizeTelegram, telegramHref } from '../api/listings'
 import type { Listing } from '../types'
-import { BookmarkIcon } from './Icons'
+import { BookmarkIcon, TelegramIcon } from './Icons'
 import { StackIcon } from './StackIcon'
 
 type ListingCardProps = {
@@ -11,6 +11,8 @@ type ListingCardProps = {
   onContact: (item: Listing) => void
   onEdit?: (item: Listing) => void
   onDelete?: (item: Listing) => void
+  onDeleteUser?: (item: Listing) => void
+  isAdmin?: boolean
   showContact?: boolean
   surface?: 'card' | 'dialog'
   onDialogClose?: () => void
@@ -32,6 +34,8 @@ export function ListingCard({
   onContact,
   onEdit,
   onDelete,
+  onDeleteUser,
+  isAdmin = false,
   showContact = true,
   surface = 'card',
   onDialogClose,
@@ -44,6 +48,8 @@ export function ListingCard({
   const capTitle = isTeam ? item.role : item.name
   const capSub = isTeam ? `Ищут · ${item.role}` : item.role
   const githubLink = item.githubUrl ? githubHref(item.githubUrl) : null
+  const telegramLink = item.telegram ? telegramHref(item.telegram) : null
+  const telegramUsername = item.telegram ? normalizeTelegram(item.telegram) : null
 
   function openProfile() {
     const dialog = dialogRef.current
@@ -132,21 +138,46 @@ export function ListingCard({
 
           <p className="card-description card-description-long">{item.description}</p>
 
-          {showContact ? (
+          {isAdmin || showContact ? (
             <div className="card-actions">
-              <button
-                className="card-link"
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onContact(item)
-                }}
-              >
-                {actionLabel}
-                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                </svg>
-              </button>
+              {isAdmin ? (
+                <>
+                  <button
+                    className="card-link admin-card-edit"
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onEdit?.(item)
+                    }}
+                  >
+                    Редактировать
+                  </button>
+                  <button
+                    className="card-link profile-delete admin-card-delete"
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onDelete?.(item)
+                    }}
+                  >
+                    Удалить
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="card-link"
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onContact(item)
+                  }}
+                >
+                  {actionLabel}
+                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  </svg>
+                </button>
+              )}
             </div>
           ) : null}
         </div>
@@ -188,6 +219,23 @@ export function ListingCard({
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="4" width="12" height="9" rx="1.4" fill="none" stroke="currentColor" strokeWidth="1.4"/><path d="M6 4V3.2A1.2 1.2 0 0 1 7.2 2h1.6A1.2 1.2 0 0 1 10 3.2V4" fill="none" stroke="currentColor" strokeWidth="1.4"/></svg>
               {isTeam ? `Ищут · ${item.role}` : item.role}
             </p>
+            {item.telegram ? (
+              <p className="profile-line profile-telegram-row">
+                <TelegramIcon />
+                {telegramLink ? (
+                  <a
+                    className="profile-telegram"
+                    href={telegramLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {telegramUsername ? `@${telegramUsername}` : item.telegram}
+                  </a>
+                ) : (
+                  <span>{item.telegram}</span>
+                )}
+              </p>
+            ) : null}
             {githubLink ? (
               <p className="profile-line profile-github-row">
                 <img className="profile-github-mark" src="/stack-icons/github.svg" alt="" width={18} height={18} />
@@ -249,6 +297,15 @@ export function ListingCard({
                   onClick={() => onDelete(item)}
                 >
                   Удалить
+                </button>
+              ) : null}
+              {onDeleteUser ? (
+                <button
+                  className="card-link profile-delete profile-user-delete"
+                  type="button"
+                  onClick={() => onDeleteUser(item)}
+                >
+                  Удалить пользователя
                 </button>
               ) : null}
               <button

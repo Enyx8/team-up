@@ -273,15 +273,11 @@ def update_listing_full(
             detail="Not authorized to edit this post",
         )
 
-    skill_names, skills_by_name = _resolve_skills(db, listing_data.skills)
-
-    if listing_data.type == "seeking_members" and not listing_data.role_focus:
+    author = db.get(models.User, listing.author_id)
+    if not author:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Для запроса команды укажи роль",
+            status_code=status.HTTP_404_NOT_FOUND, detail="Listing author not found"
         )
-
-    github = listing_data.github_url.strip() if listing_data.github_url else None
 
     skill_names, skills_by_name = _resolve_skills(db, listing_data.skills)
 
@@ -303,7 +299,7 @@ def update_listing_full(
     _replace_listing_role(db, listing, listing_data.slots_needed)
     _apply_author_profile(
         db,
-        current_user,
+        author,
         listing_data.full_name,
         listing_data.university,
         github,

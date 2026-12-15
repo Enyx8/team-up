@@ -13,6 +13,7 @@ export type AuthUser = {
   avatar_color: string | null
   github_url: string | null
   created_at: string
+  is_admin: boolean
 }
 
 export class AuthApiError extends Error {
@@ -53,6 +54,8 @@ async function readError(response: Response): Promise<string> {
 
   if (response.status === 409) return 'Этот email уже занят. Войди или укажи другой.'
   if (response.status === 401) return 'Неверный email или пароль.'
+  if (response.status === 403) return 'Недостаточно прав для этого действия.'
+  if (response.status === 404) return 'Пользователь не найден.'
   if (response.status === 422) {
     const detail = (payload as { detail?: unknown }).detail
     const text = JSON.stringify(detail ?? '')
@@ -126,8 +129,58 @@ export async function fetchCurrentUser(token: string): Promise<AuthUser> {
     throw new AuthApiError('Не удалось связаться с API. Проверь, что он запущен на порту 8000.', 0)
   }
 
+  if (response.status === 401) {
+    throw new AuthApiError('Сессия истекла. Войди снова.', response.status)
+  }
   if (!response.ok) {
     throw new AuthApiError(await readError(response), response.status)
   }
   return (await response.json()) as AuthUser
+}
+
+export async function updateUserTelegram(
+  token: string,
+  userId: string,
+  telegram: string | null,
+): Promise<AuthUser> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/users/${userId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ telegram }),
+    })
+  } catch {
+    throw new AuthApiError('Не удалось связаться с API. Проверь, что он запущен на порту 8000.', 0)
+  }
+
+  if (response.status === 401) {
+    throw new AuthApiError('Сессия истекла. Войди снова.', response.status)
+  }
+  if (!response.ok) {
+    throw new AuthApiError(await readError(response), response.status)
+  }
+  return (await response.json()) as AuthUser
+}
+
+export async function deleteUser(token: string, userId: string): Promise<void> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/users/${userId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  } catch {
+    throw new AuthApiError('Не удалось связаться с API. Проверь, что он запущен на порту 8000.', 0)
+  }
+
+  if (response.status === 401) {
+    throw new AuthApiError('Сессия истекла. Войди снова.', response.status)
+  }
+  if (!response.ok) {
+    throw new AuthApiError(await readError(response), response.status)
+  }
 }

@@ -29,6 +29,7 @@ class UserPrivateResponse(UserBase):
     id: uuid.UUID
     created_at: datetime
     email: EmailStr = Field(max_length=255)
+    is_admin: bool = False
 
 
 class UserCreate(UserBase):
@@ -124,6 +125,7 @@ class ListingCatalogResponse(ListingBase):
     skills: list[str] = Field(default_factory=list)
     slots_needed: int | None = Field(default=None, ge=0)
     author_github_url: str | None = None
+    author_telegram: str | None = None
 
 
 class ListingUpdateFull(ListingCreate):

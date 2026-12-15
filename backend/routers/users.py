@@ -17,6 +17,12 @@ router = APIRouter()
 def is_admin(db: Session, user_id: uuid.UUID) -> bool:
     return db.get(models.Admin, user_id) is not None
 
+
+def private_user_response(user: models.User, db: Session) -> UserPrivateResponse:
+    response = UserPrivateResponse.model_validate(user)
+    return response.model_copy(update={"is_admin": is_admin(db, user.id)})
+
+
 """
 ------------------------------
 -------CREATING/POSTING-------
@@ -87,9 +93,9 @@ def login_for_access_token(
 
 @router.get("/me", response_model=UserPrivateResponse)
 def get_current_user(
-    current_user: CurrentUser
+    current_user: CurrentUser, db: Annotated[Session, Depends(get_db)]
 ):
-   return current_user
+    return private_user_response(current_user, db)
 
 @router.get('', response_model=list[UserPublicResponse])
 def get_users(db: Annotated[Session, Depends(get_db)]):
@@ -143,7 +149,7 @@ def update_one_user_partially(user_id: uuid.UUID, user_data: UserUpdatePartial,
 
     db.commit()
     db.refresh(user)
-    return user
+    return private_user_response(user, db)
 
 """
 ---------------------

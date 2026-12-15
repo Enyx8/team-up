@@ -1,11 +1,12 @@
 import type { DiscoverView } from '../types'
 
-type AppScreen = 'catalog' | 'cabinet'
+type AppScreen = 'catalog' | 'cabinet' | 'dashboard'
 
 type HeaderProps = {
   view: DiscoverView
   screen: AppScreen
   login: string | null
+  isAdmin: boolean
   onViewChange: (view: DiscoverView) => void
   onLogin: () => void
   onRegister: () => void
@@ -13,12 +14,14 @@ type HeaderProps = {
   onCreate: () => void
   onCatalog: () => void
   onCabinet: () => void
+  onDashboard: () => void
 }
 
 export function Header({
   view,
   screen,
   login,
+  isAdmin,
   onViewChange,
   onLogin,
   onRegister,
@@ -26,9 +29,10 @@ export function Header({
   onCreate,
   onCatalog,
   onCabinet,
+  onDashboard,
 }: HeaderProps) {
   return (
-    <header className={screen === 'cabinet' ? 'mast is-cabinet' : 'mast'}>
+    <header className={screen === 'catalog' ? 'mast' : 'mast is-cabinet'}>
       <div className="mast-body">
         <div className="mast-title">
           <a className="wordmark" href="#discover" aria-label="Dream-Team — к каталогу" onClick={onCatalog}>
@@ -39,6 +43,16 @@ export function Header({
           <div className="mast-actions">
             {login ? (
               <>
+                {isAdmin ? (
+                  <button
+                    className="account-dashboard"
+                    type="button"
+                    aria-pressed={screen === 'dashboard'}
+                    onClick={onDashboard}
+                  >
+                    Dashboard
+                  </button>
+                ) : null}
                 <button
                   className="account-cabinet"
                   type="button"

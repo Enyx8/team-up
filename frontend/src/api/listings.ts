@@ -32,6 +32,7 @@ export type ApiListing = {
   slots_needed: number | null
   github_url: string | null
   author_github_url: string | null
+  author_telegram: string | null
 }
 
 export class ListingApiError extends Error {
@@ -62,6 +63,18 @@ export function githubHref(url: string): string {
   return `https://${trimmed.replace(/^\/+/, '')}`
 }
 
+export function normalizeTelegram(value: string): string | null {
+  const trimmed = value.trim()
+  const urlMatch = trimmed.match(/^(?:https?:\/\/)?(?:www\.)?t\.me\/([A-Za-z0-9_]{5,32})\/?$/i)
+  const username = urlMatch ? urlMatch[1] : trimmed.replace(/^@/, '')
+  return username && /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(username) ? username : null
+}
+
+export function telegramHref(value: string): string | null {
+  const username = normalizeTelegram(value)
+  return username ? `https://t.me/${username}` : null
+}
+
 function githubForListing(kind: ListingKind, item: ApiListing): string | null {
   const raw = kind === 'team' ? item.github_url : item.author_github_url
   const trimmed = raw?.trim()
@@ -83,6 +96,7 @@ export function mapApiListingToListing(item: ApiListing): Listing {
 
   return {
     id: item.id,
+    authorId: item.author_id,
     kind,
     name: item.name,
     role,
@@ -95,6 +109,7 @@ export function mapApiListingToListing(item: ApiListing): Listing {
     badge: badgeForListing(kind, item.slots_needed),
     createdAt: item.created_at,
     githubUrl: githubForListing(kind, item),
+    telegram: item.author_telegram,
     roleFocus: item.role_focus,
     slotsNeeded: item.slots_needed,
   }

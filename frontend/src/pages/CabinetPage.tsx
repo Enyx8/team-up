@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
+import { normalizeTelegram, telegramHref } from '../api/listings'
 import { stackIconSrc } from '../data/stackIcons'
 import type { AuthUser } from '../api/auth'
 import type { CabinetActivity } from '../localStore'
@@ -9,6 +10,7 @@ import {
   InviteIcon,
   ListingsIcon,
   SavedNavIcon,
+  TelegramIcon,
   TeamsIcon,
 } from '../components/Icons'
 import { initialsFromName, ListingCard } from '../components/ListingCard'
@@ -33,6 +35,7 @@ type CabinetPageProps = {
   onCreate: () => void
   onEdit: (item: Listing) => void
   onDelete: (item: Listing) => Promise<boolean>
+  onUpdateTelegram: (telegram: string | null) => Promise<void>
 }
 
 const NAV: { id: CabinetTab; label: string }[] = [
@@ -112,14 +115,42 @@ export function CabinetPage({
   onCreate,
   onEdit,
   onDelete,
+  onUpdateTelegram,
 }: CabinetPageProps) {
   const [savedKind, setSavedKind] = useState<'teams' | 'people'>('teams')
   const [peek, setPeek] = useState<Listing | null>(null)
+  const [telegramEditing, setTelegramEditing] = useState(false)
+  const [telegramValue, setTelegramValue] = useState(me.telegram ?? '')
+  const [telegramSaving, setTelegramSaving] = useState(false)
+  const [telegramError, setTelegramError] = useState<string | null>(null)
 
   async function requestDelete(item: Listing) {
     const deleted = await onDelete(item)
     if (deleted) setPeek(null)
   }
+
+  async function saveTelegram(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const rawValue = telegramValue.trim()
+    const username = rawValue ? normalizeTelegram(rawValue) : null
+    if (rawValue && !username) {
+      setTelegramError('Укажи Telegram username, например @username или t.me/username.')
+      return
+    }
+
+    setTelegramSaving(true)
+    setTelegramError(null)
+    try {
+      await onUpdateTelegram(username)
+      setTelegramValue(username ? `@${username}` : '')
+      setTelegramEditing(false)
+    } catch (error) {
+      setTelegramError(error instanceof Error ? error.message : 'Не удалось сохранить Telegram.')
+    } finally {
+      setTelegramSaving(false)
+    }
+  }
+
   const personListings = myListings.filter((item) => item.kind === 'person')
   const teamListings = myListings.filter((item) => item.kind === 'team')
   const applies = activity.filter((item) => item.action === 'apply')
@@ -132,6 +163,8 @@ export function CabinetPage({
   const savedPeople = savedListings.filter((item) => item.kind === 'person')
   const peekIsMine = peek ? myListings.some((item) => item.id === peek.id) : false
   const faceStyle = me.avatar_color ? { background: me.avatar_color } : undefined
+  const telegramLink = me.telegram ? telegramHref(me.telegram) : null
+  const telegramUsername = me.telegram ? normalizeTelegram(me.telegram) : null
 
   return (
     <div className="cabinet-shell">
@@ -162,10 +195,72 @@ export function CabinetPage({
                 {initialsFromName(me.full_name)}
               </span>
               <div className="cabinet-who">
-                <h2>{me.full_name}</h2>
+                <h2>
+                  {me.full_name}
+                  {me.is_admin && <span className="cabinet-admin-label">Admin</span>}
+                </h2>
                 <p>
                   {university} · {course} · {role}
                 </p>
+                {telegramEditing ? (
+                  <form className="cabinet-telegram-form" onSubmit={(event) => void saveTelegram(event)}>
+                    <label htmlFor="cabinet-telegram">Telegram username или ссылка</label>
+                    <input
+                      id="cabinet-telegram"
+                      autoComplete="off"
+                      placeholder="@username или t.me/username"
+                      value={telegramValue}
+                      onChange={(event) => setTelegramValue(event.target.value)}
+                    />
+                    {telegramError ? <p className="cabinet-telegram-error" role="alert">{telegramError}</p> : null}
+                    <div className="cabinet-telegram-actions">
+                      <button className="cta" type="submit" disabled={telegramSaving}>
+                        {telegramSaving ? 'Сохраняю…' : 'Сохранить'}
+                      </button>
+                      <button
+                        className="ghost"
+                        type="button"
+                        disabled={telegramSaving}
+                        onClick={() => {
+                          setTelegramValue(me.telegram ?? '')
+                          setTelegramError(null)
+                          setTelegramEditing(false)
+                        }}
+                      >
+                        Отмена
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="cabinet-telegram-control">
+                    <span className="cabinet-telegram-value">
+                      <TelegramIcon />
+                      {me.telegram ? (
+                        telegramLink ? (
+                          <a href={telegramLink} target="_blank" rel="noopener noreferrer">
+                            {telegramUsername ? `@${telegramUsername}` : me.telegram}
+                          </a>
+                        ) : (
+                          <span>{me.telegram}</span>
+                        )
+                      ) : (
+                        <span>Телеграм не указан</span>
+                      )}
+                    </span>
+                    <button
+                      className="cabinet-telegram-edit"
+                      type="button"
+                      onClick={() => {
+                        const username = me.telegram ? normalizeTelegram(me.telegram) : null
+                        setTelegramValue(username ? `@${username}` : me.telegram ?? '')
+                        setTelegramError(null)
+                        setTelegramEditing(true)
+                      }}
+                    >
+                      {me.telegram ? 'Изменить' : 'Добавить Telegram'}
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="cabinet-stats">
                 <p>

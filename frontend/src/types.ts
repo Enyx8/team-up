@@ -7,6 +7,7 @@ export type SortOption = 'newest' | 'experience' | 'name'
 
 export type Listing = {
   id: string
+  authorId: string
   kind: ListingKind
   name: string
   role: string
@@ -19,6 +20,7 @@ export type Listing = {
   badge: string
   createdAt: string
   githubUrl: string | null
+  telegram: string | null
   roleFocus: RoleFocus | null
   slotsNeeded: number | null
 }

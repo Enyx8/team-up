@@ -82,6 +82,7 @@ def listing_to_catalog(
         slots_needed=slots_needed,
         github_url=listing.github_url,
         author_github_url=user.github_url,
+        author_telegram=user.telegram,
     )
 
 

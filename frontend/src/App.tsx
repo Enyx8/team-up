@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import { clearSession, fetchCurrentUser, getStoredDisplayName, getStoredToken, type AuthUser } from './api/auth'
+import {
+  AuthApiError,
+  clearSession,
+  deleteUser,
+  fetchCurrentUser,
+  getStoredDisplayName,
+  getStoredToken,
+  updateUserTelegram,
+  type AuthUser,
+} from './api/auth'
 import {
   createListing,
   deleteListing,
@@ -22,6 +31,7 @@ import {
   type CabinetActivity,
 } from './localStore'
 import { CabinetPage, type CabinetTab } from './pages/CabinetPage'
+import { DashboardPage } from './pages/DashboardPage'
 import { DiscoverPage } from './pages/DiscoverPage'
 import type { DiscoverView, FiltersState, Listing, ToastMessage } from './types'
 
@@ -67,7 +77,7 @@ function matchesListing(item: Listing, view: DiscoverView, filters: FiltersState
 }
 
 type CatalogLoadState = 'loading' | 'ready' | 'error'
-type AppScreen = 'catalog' | 'cabinet'
+type AppScreen = 'catalog' | 'cabinet' | 'dashboard'
 
 function App() {
   const [view, setView] = useState<DiscoverView>('teams')
@@ -169,6 +179,7 @@ function App() {
     () => listings.filter((item) => savedIds.has(item.id)),
     [listings, savedIds],
   )
+  const dashboardToken = screen === 'dashboard' ? getStoredToken() : null
 
   function handleSave(id: string) {
     const alreadySaved = savedIds.has(id)
@@ -312,7 +323,9 @@ function App() {
     }
 
     const confirmed = window.confirm(
-      'Вы точно уверены, что хотите удалить анкету? Это действие нельзя отменить.',
+      me?.is_admin
+        ? `Удалить анкету пользователя «${item.name}»? Это действие нельзя отменить.`
+        : 'Вы точно уверены, что хотите удалить анкету? Это действие нельзя отменить.',
     )
     if (!confirmed) return false
 
@@ -347,12 +360,93 @@ function App() {
     return true
   }
 
+  async function handleDeleteUser(item: Listing) {
+    const token = getStoredToken()
+    if (!token || !me?.is_admin) {
+      showToast('Нет доступа', 'Для удаления пользователя нужна учётная запись администратора.')
+      return
+    }
+
+    const isSelf = item.authorId === me.id
+    const confirmed = window.confirm(
+      `Удалить пользователя «${item.name}» и все его анкеты? Это действие нельзя отменить.${
+        isSelf ? '\nВы также выйдете из своей учётной записи.' : ''
+      }`,
+    )
+    if (!confirmed) return
+
+    try {
+      await deleteUser(token, item.authorId)
+    } catch (caught) {
+      if (caught instanceof AuthApiError && caught.status === 401) {
+        clearSession()
+        clearUserId()
+        setLoginName(null)
+        setMe(null)
+        setScreen('catalog')
+        setAuthMode('login')
+        showToast('Сессия истекла', caught.message)
+        return
+      }
+      showToast(
+        'Не удалось удалить пользователя',
+        caught instanceof Error ? caught.message : 'Попробуй ещё раз.',
+      )
+      return
+    }
+
+    setListings((current) => current.filter((listing) => listing.authorId !== item.authorId))
+    if (isSelf) {
+      clearSession()
+      clearUserId()
+      setLoginName(null)
+      setMe(null)
+      setMyListings([])
+      setScreen('catalog')
+    }
+
+    try {
+      const items = await fetchListings()
+      setListings(items)
+      setCatalogState('ready')
+      setCatalogError(null)
+    } catch {
+      showToast('Пользователь удалён', 'Каталог скрыт локально, но не удалось обновить его с сервера.')
+      return
+    }
+    showToast('Пользователь удалён', 'Его аккаунт и анкеты удалены.')
+  }
+
+  async function handleUpdateTelegram(telegram: string | null) {
+    const token = getStoredToken()
+    if (!token || !me) {
+      throw new AuthApiError('Войди снова, чтобы изменить профиль.', 401)
+    }
+
+    try {
+      const updatedUser = await updateUserTelegram(token, me.id, telegram)
+      setMe(updatedUser)
+      showToast('Профиль обновлён', 'Telegram сохранён.')
+    } catch (caught) {
+      if (caught instanceof AuthApiError && caught.status === 401) {
+        clearSession()
+        clearUserId()
+        setLoginName(null)
+        setMe(null)
+        setScreen('catalog')
+        setAuthMode('login')
+      }
+      throw caught
+    }
+  }
+
   return (
     <>
       <Header
         view={view}
         screen={screen}
         login={loginName}
+        isAdmin={me?.is_admin ?? false}
         onViewChange={(next) => {
           setView(next)
           setScreen('catalog')
@@ -378,10 +472,17 @@ function App() {
           setScreen('cabinet')
           window.scrollTo(0, 0)
         }}
+        onDashboard={() => {
+          if (!me?.is_admin || !getStoredToken()) return
+          setScreen('dashboard')
+          window.scrollTo(0, 0)
+        }}
       />
 
       <main id="top">
-        {screen === 'cabinet' && me ? (
+        {screen === 'dashboard' && me?.is_admin && dashboardToken ? (
+          <DashboardPage token={dashboardToken} />
+        ) : screen === 'cabinet' && me ? (
           <CabinetPage
             me={me}
             tab={cabinetTab}
@@ -399,6 +500,7 @@ function App() {
             onCreate={openCreate}
             onEdit={openEdit}
             onDelete={handleDelete}
+            onUpdateTelegram={handleUpdateTelegram}
           />
         ) : (
           <DiscoverPage
@@ -406,12 +508,16 @@ function App() {
             filters={filters}
             listings={visibleListings}
             savedIds={savedIds}
+            isAdmin={me?.is_admin ?? false}
             loading={catalogState === 'loading'}
             loadError={catalogState === 'error' ? catalogError : null}
             onFiltersChange={setFilters}
             onResetFilters={() => setFilters(emptyFilters)}
             onSave={handleSave}
             onContact={handleContact}
+            onEdit={openEdit}
+            onDelete={handleDelete}
+            onDeleteUser={handleDeleteUser}
           />
         )}
       </main>
