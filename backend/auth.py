@@ -105,7 +105,7 @@ def is_admin(user_id: uuid.UUID, db: Annotated[Session, Depends(get_db)]):
 def require_admin(
     current_user: CurrentUser, db: Annotated[Session, Depends(get_db)]
 ) -> models.User:
-    if not is_admin:
+    if not is_admin(current_user.id, db):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User is not Authorized to do that",
@@ -114,4 +114,3 @@ def require_admin(
 
 
 Admin = Annotated[models.User, Depends(require_admin)]
-
