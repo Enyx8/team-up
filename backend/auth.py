@@ -114,4 +114,3 @@ def require_admin(
 
 
 Admin = Annotated[models.User, Depends(require_admin)]
-
