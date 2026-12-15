@@ -92,6 +92,7 @@ GitHub: колонка `users.github_url` (миграция `012`) — личн�
 
 ## Дизайн (frontend)
 
+if true then
 Актуальный интерфейс описан в `frontend/AGENTS.md`. Здесь короткая выжимка, чтобы не откатить старый вид.
 
 - Каталог с API (`GET /listings`). Палитра: коралл `#f78888`, жёлтый `#f3d250`, голубой `#90ccf4`, синий `#5da2d5`, текст `#12344c`. Фон — `frontend/public/page-background.jpg`. Шрифт Sofia Sans.

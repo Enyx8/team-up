@@ -14,6 +14,9 @@ from auth import create_access_token, hash_password, verify_password, CurrentUse
 from config import settings
 router = APIRouter()
 
+def is_admin(db: Session, user_id: uuid.UUID) -> bool:
+    return db.get(models.Admin, user_id) is not None
+
 """
 ------------------------------
 -------CREATING/POSTING-------
@@ -128,7 +131,7 @@ def update_one_user_partially(user_id: uuid.UUID, user_data: UserUpdatePartial,
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
-    if user_id != current_user.id:
+    if user_id != current_user.id and not is_admin(db, current_user.id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Not authorized to edit this post')
 
     update_data = user_data.model_dump(exclude_unset=True)
@@ -154,7 +157,7 @@ def delete_one_user(user_id: uuid.UUID, current_user: CurrentUser, db: Annotated
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
-    if user_id != current_user.id:
+    if user_id != current_user.id and not is_admin(db, current_user.id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Not authorized to delete this user')
 
     db.delete(user)

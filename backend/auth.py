@@ -19,11 +19,14 @@ password_hash = PasswordHash.recommended()
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="users/token")
 
+
 def hash_password(password: str) -> str:
     return password_hash.hash(password)
 
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return password_hash.verify(plain_password, hashed_password)
+
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
     """Create a JWT access token."""
@@ -56,6 +59,7 @@ def verify_access_token(token: str) -> str | None:
         return None
     else:
         return payload.get("sub")
+
 
 def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)],
@@ -92,3 +96,22 @@ def get_current_user(
 
 
 CurrentUser = Annotated[models.User, Depends(get_current_user)]
+
+
+def is_admin(user_id: uuid.UUID, db: Annotated[Session, Depends(get_db)]):
+    return db.get(models.Admin, user_id) is not None
+
+
+def require_admin(
+    current_user: CurrentUser, db: Annotated[Session, Depends(get_db)]
+) -> models.User:
+    if not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User is not Authorized to do that",
+        )
+    return current_user
+
+
+Admin = Annotated[models.User, Depends(require_admin)]
+
